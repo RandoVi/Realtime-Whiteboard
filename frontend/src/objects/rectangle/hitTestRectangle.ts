@@ -34,21 +34,8 @@ export function hitTestRectangle(
         dx * sin +
         dy * cos;
 
-    const strokePadding =
-        rectangle.strokeWidth / 2;
-
-    const x =
-        localX +
-        rectangle.width / 2;
-
-    const y =
-        localY +
-        rectangle.height / 2;
-
     return (
-        x >= -strokePadding &&
-        x <= rectangle.width + strokePadding &&
-        y >= -strokePadding &&
-        y <= rectangle.height + strokePadding
+        Math.abs(localX) <= Math.abs(rectangle.width) / 2 &&
+        Math.abs(localY) <= Math.abs(rectangle.height) / 2
     );
 }

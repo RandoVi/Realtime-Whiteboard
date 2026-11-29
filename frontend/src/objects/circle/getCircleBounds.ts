@@ -5,9 +5,7 @@ export function getCircleBounds(
   object: Circle
 ): SelectionBounds {
 
-  const strokePadding = object.strokeWidth / 2;
-
-  const radius = object.radius + strokePadding;
+  const radius = object.radius;
 
   return {
     left: object.x - radius,

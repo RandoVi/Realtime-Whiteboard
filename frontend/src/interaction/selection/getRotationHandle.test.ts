@@ -23,17 +23,17 @@ it("positions the handle above a zoomed rectangle and rotates it around the cent
     };
 
     // Rectangle center in screen coordinates: (125, 97).
-    // Bounds height includes the 2-unit stroke: 52 units.
-    // At 2x zoom, half-height is 52 pixels; the handle is 30 more pixels up. (125, 97 - 52 - 30) = (125, 15)
+    // Bounds stay 50 units high regardless of stroke width.
+    // At 2x zoom, half-height is 50 pixels; the handle is 30 more pixels up.
     expect(getRotationHandle(rectangle, camera)).toEqual({
         x: 125,
-        y: 15,
+        y: 17,
     });
 
     rectangle.rotation = Math.PI / 2;
     const rotatedHandle = getRotationHandle(rectangle, camera);
 
-    // A 90-degree turn moves that 82-pixel upward offset to the right.
-    expect(rotatedHandle.x).toBeCloseTo(207);
+    // A 90-degree turn moves that 80-pixel upward offset to the right.
+    expect(rotatedHandle.x).toBeCloseTo(205);
     expect(rotatedHandle.y).toBeCloseTo(97);
 });

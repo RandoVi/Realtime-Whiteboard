@@ -1,5 +1,6 @@
 import type { Camera } from "../../camera/Camera"
 import type { Rectangle } from '@common/shapes'
+import { fillAndStrokeInside } from '../fillAndStrokeInside'
 
 export function renderRectangle(
     context: CanvasRenderingContext2D,
@@ -29,10 +30,6 @@ export function renderRectangle(
     context.translate(centerX, centerY)
     context.rotate(rectangle.rotation)
 
-    context.fillStyle = rectangle.fill
-    context.strokeStyle = rectangle.stroke
-    context.lineWidth = rectangle.strokeWidth
-
     context.beginPath()
 
     context.rect(
@@ -42,8 +39,12 @@ export function renderRectangle(
         screenHeight,
     )
 
-    context.fill()
-    context.stroke()
+    fillAndStrokeInside(
+        context,
+        rectangle.fill,
+        rectangle.stroke,
+        rectangle.strokeWidth * camera.scale,
+    )
 
     context.restore()
 }

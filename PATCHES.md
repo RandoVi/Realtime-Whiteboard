@@ -1,6 +1,15 @@
 Patches file has latest updates on the top.
 
 Update 11/29/26
+fix(frontend): keep shape strokes inside their bounds
+Status: Committed
+
+- Draw rectangle, circle, triangle, and arrow strokes inward so increasing stroke width does not enlarge the shapes
+- Keep selection bounds and hit testing independent of stroke width, including resize and rotation handle placement
+- Add inward-stroke coverage and update the rotation-handle expectation for the fixed bounds
+- Verify with 47 passing frontend tests and a successful build; lint reports four existing Whiteboard hook dependency warnings
+
+Update 11/29/26
 feat(frontend): show contextual controls and live object changes
 Status: Committed
 

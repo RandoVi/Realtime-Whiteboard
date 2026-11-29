@@ -60,7 +60,7 @@ if (isPointInPolygon(localPointForTest, polygon)) {
 return isPointNearPolygon(
     localPointForTest,
     polygon,
-    arrow.strokeWidth / 2,
+    1e-9,
 );
 }
 

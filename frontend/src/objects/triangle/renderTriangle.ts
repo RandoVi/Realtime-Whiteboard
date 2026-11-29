@@ -1,6 +1,7 @@
 
 import type { Triangle } from "@common/shapes";
 import type { Camera } from "../../camera/Camera";
+import { fillAndStrokeInside } from '../fillAndStrokeInside';
 
 export function renderTriangle(
     context: CanvasRenderingContext2D,
@@ -33,10 +34,6 @@ export function renderTriangle(
     context.translate(centerX, centerY)
     context.rotate(triangle.rotation)
 
-    context.fillStyle = triangle.fill
-    context.strokeStyle = triangle.stroke
-    context.lineWidth = triangle.strokeWidth
-
     context.beginPath()
 
     context.moveTo(
@@ -56,8 +53,12 @@ export function renderTriangle(
 
     context.closePath()
 
-    context.fill()
-    context.stroke()
+    fillAndStrokeInside(
+        context,
+        triangle.fill,
+        triangle.stroke,
+        triangle.strokeWidth * camera.scale,
+    )
 
     context.restore()
 }

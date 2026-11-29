@@ -4,16 +4,19 @@ import type { Arrow } from "@common/shapes";
 export function getArrowBounds(
     object: Arrow
 ): SelectionBounds {
-    const padding = object.strokeWidth;
+    const left = Math.min(object.x, object.x + object.width);
+    const top = Math.min(object.y, object.y + object.height);
+    const width = Math.abs(object.width);
+    const height = Math.abs(object.height);
 
     return {
-        left: object.x - padding,
-        top: object.y - padding,
-        right: object.x + object.width + padding,
-        bottom: object.y + object.height + padding,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
 
-        width: object.width + padding * 2,
-        height: object.height + padding * 2,
+        width,
+        height,
 
         center: {
             x: object.x + object.width / 2,

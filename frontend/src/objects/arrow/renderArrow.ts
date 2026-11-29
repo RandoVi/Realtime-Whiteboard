@@ -1,5 +1,6 @@
 import type { Camera } from "../../camera/Camera";
 import type { Arrow } from "@common/shapes";
+import { fillAndStrokeInside } from '../fillAndStrokeInside';
 
 export function renderArrow(
     context: CanvasRenderingContext2D,
@@ -18,32 +19,17 @@ export function renderArrow(
         height = Math.abs(height);
     }
 
-    const strokePadding = arrow.strokeWidth / 2;
-
-    const innerX = x + strokePadding;
-    const innerY = y + strokePadding;
-
-    const innerWidth = Math.max(
-        0,
-        width - arrow.strokeWidth,
-    );
-
-    const innerHeight = Math.max(
-        0,
-        height - arrow.strokeWidth,
-    );
-
     const left =
-        innerX * camera.scale + camera.offsetX;
+        x * camera.scale + camera.offsetX;
 
     const top =
-        innerY * camera.scale + camera.offsetY;
+        y * camera.scale + camera.offsetY;
 
     const screenWidth =
-        innerWidth * camera.scale;
+        width * camera.scale;
 
     const screenHeight =
-        innerHeight * camera.scale;
+        height * camera.scale;
 
     const centerX =
         left + screenWidth / 2;
@@ -68,9 +54,6 @@ export function renderArrow(
     const localTop =
         -screenHeight / 2;
 
-    context.fillStyle = arrow.fill;
-    context.strokeStyle = arrow.stroke;
-    context.lineWidth = arrow.strokeWidth * camera.scale;
     context.lineJoin = "miter";
 
     context.beginPath();
@@ -117,8 +100,12 @@ export function renderArrow(
 
     context.closePath();
 
-    context.fill();
-    context.stroke();
+    fillAndStrokeInside(
+        context,
+        arrow.fill,
+        arrow.stroke,
+        arrow.strokeWidth * camera.scale,
+    );
 
     context.restore();
 }

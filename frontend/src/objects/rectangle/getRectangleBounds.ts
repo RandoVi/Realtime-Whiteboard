@@ -5,33 +5,18 @@ export function getRectangleBounds(
     object: Rectangle
 ): SelectionBounds {
 
-    const strokePadding =
-        object.strokeWidth / 2;
+    const left = Math.min(object.x, object.x + object.width);
+    const top = Math.min(object.y, object.y + object.height);
+    const width = Math.abs(object.width);
+    const height = Math.abs(object.height);
 
     return {
-        left:
-            object.x - strokePadding,
-
-        top:
-            object.y - strokePadding,
-
-        right:
-            object.x +
-            object.width +
-            strokePadding,
-
-        bottom:
-            object.y +
-            object.height +
-            strokePadding,
-
-        width:
-            object.width +
-            object.strokeWidth,
-
-        height:
-            object.height +
-            object.strokeWidth,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
 
         center: {
             x:

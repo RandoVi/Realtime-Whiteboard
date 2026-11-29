@@ -11,8 +11,7 @@ export function hitTestCircle(
     const distanceSquared =
         dx * dx + dy * dy;
 
-    const hitRadius =
-        circle.radius + circle.strokeWidth / 2;
+    const hitRadius = circle.radius;
 
     const hit = distanceSquared <= hitRadius * hitRadius;
 

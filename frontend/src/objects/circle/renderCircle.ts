@@ -1,5 +1,6 @@
 import type { Camera } from "../../camera/Camera"
 import type { Circle } from "@common/shapes"
+import { fillAndStrokeInside } from '../fillAndStrokeInside'
 
 export function renderCircle(
   context: CanvasRenderingContext2D,
@@ -30,12 +31,12 @@ export function renderCircle(
     Math.PI * 2
   )
 
-  context.fillStyle = circle.fill
-  context.strokeStyle = circle.stroke
-  context.lineWidth = circle.strokeWidth
-
-  context.fill()
-  context.stroke()
+  fillAndStrokeInside(
+    context,
+    circle.fill,
+    circle.stroke,
+    circle.strokeWidth * camera.scale,
+  )
 
   context.restore()
 }
