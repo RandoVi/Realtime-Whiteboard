@@ -15,6 +15,9 @@ export function DrawingMenu({
   return (
     <div className="drawing-menu">
       <button
+        type="button"
+        aria-label="Pencil"
+        data-tooltip="Pencil"
         className="tool-button"
         onClick={() => onSelectTool("stroke")}
       >
@@ -26,6 +29,9 @@ export function DrawingMenu({
       </button>
 
       <button
+        type="button"
+        aria-label="Laser pointer"
+        data-tooltip="Laser pointer"
         className="tool-button"
         onClick={() => onSelectTool("laser")}
       >

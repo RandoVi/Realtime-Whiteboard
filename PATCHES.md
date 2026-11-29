@@ -1,5 +1,16 @@
 Patches file has latest updates on the top.
 
+Update 11/29/26
+feat(frontend): show contextual controls and live object changes
+Status: Committed
+
+- Show bottom-left key hints for the active tool, open menu, selection, and resize; correct the Text tool's shortcut label to 6
+- Add hover and keyboard-focus labels to toolbar, shape, drawing, undo, and redo buttons, with tooltips layered above the menus
+- Update the object inspector from live move, resize, and rotation previews during a drag
+- Use Ctrl for square resizing and Ctrl+Alt to lock box-shaped objects to the first dominant X or Y axis in object coordinates
+- Clear shared previews when resizing or rotating finishes
+- Verify with 41 passing frontend tests and a successful build; lint reports four existing Whiteboard hook dependency warnings
+
 Update 11/26/26 
 refactor(frontend): separate editor command operations
 Status: Committed

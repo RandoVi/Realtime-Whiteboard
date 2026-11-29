@@ -29,6 +29,9 @@ export function BottomToolbar({
     <div className="bottom-toolbar">
 
       <button
+        type="button"
+        aria-label="Pan"
+        data-tooltip="Pan"
         className={`tool-button ${!showDrawingMenu &&
             !showShapeMenu &&
             tool === "pan"
@@ -45,6 +48,9 @@ export function BottomToolbar({
       </button>
 
       <button
+        type="button"
+        aria-label="Select"
+        data-tooltip="Select"
         className={`tool-button ${!showDrawingMenu &&
             !showShapeMenu &&
             tool === "select"
@@ -61,6 +67,9 @@ export function BottomToolbar({
       </button>
 
       <button
+        type="button"
+        aria-label="Drawing tools"
+        data-tooltip="Drawing tools"
         className={`tool-button ${showDrawingMenu ||
             (!showShapeMenu && isDrawingTool(tool))
             ? "active"
@@ -76,6 +85,9 @@ export function BottomToolbar({
       </button>
 
       <button
+        type="button"
+        aria-label="Shapes"
+        data-tooltip="Shapes"
         className={`tool-button ${showShapeMenu ||
             (!showDrawingMenu && isShapeTool(tool))
             ? "active"

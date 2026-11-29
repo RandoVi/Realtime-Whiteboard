@@ -41,6 +41,7 @@ export type Interaction =
         preview: BoardObject
         handle: ResizeHandle
         offset: Point
+        axisLock?: 'x' | 'y'
     }
     | {
         type: 'rotating'

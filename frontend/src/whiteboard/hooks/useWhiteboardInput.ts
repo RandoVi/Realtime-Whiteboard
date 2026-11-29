@@ -114,12 +114,13 @@ export function useWhiteboardInput({
       localLasers,
     };
 
-    const updateInteraction = (constrain: boolean) => {
+    const updateInteraction = (constrain: boolean, axisOnly: boolean) => {
       updateInteractionAtCurrentPointer({
         pointer: mouseScreenRef.current,
         camera: cameraRef.current,
         context,
         constrain,
+        axisOnly,
       });
     };
 
@@ -131,8 +132,8 @@ export function useWhiteboardInput({
     });
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Control") {
-        updateInteraction(false);
+      if (event.key === "Control" || event.key === "Alt") {
+        updateInteraction(event.ctrlKey, event.ctrlKey && event.altKey);
       }
     };
 
@@ -174,6 +175,7 @@ export function useWhiteboardInput({
         world,
         context,
         constrain: event.ctrlKey,
+        axisOnly: event.ctrlKey && event.altKey,
       });
     };
 

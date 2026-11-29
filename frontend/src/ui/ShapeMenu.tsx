@@ -28,6 +28,9 @@ export function ShapeMenu({
     <div className="shape-menu">
 
       <button
+        type="button"
+        aria-label="Rectangle"
+        data-tooltip="Rectangle"
         className="tool-button"
         onClick={() => onSelectShape("rectangle")}
       >
@@ -36,6 +39,9 @@ export function ShapeMenu({
       </button>
 
       <button
+        type="button"
+        aria-label="Triangle"
+        data-tooltip="Triangle"
         className="tool-button"
         onClick={() => onSelectShape("triangle")}
       >
@@ -44,6 +50,9 @@ export function ShapeMenu({
       </button>
 
       <button
+        type="button"
+        aria-label="Circle"
+        data-tooltip="Circle"
         className="tool-button"
         onClick={() => onSelectShape("circle")}
       >
@@ -52,6 +61,9 @@ export function ShapeMenu({
       </button>
 
       <button
+        type="button"
+        aria-label="Arrow"
+        data-tooltip="Arrow"
         className="tool-button"
         onClick={() => onSelectShape("arrow")}
       >
@@ -60,6 +72,9 @@ export function ShapeMenu({
       </button>
 
       <button
+        type="button"
+        aria-label="Sticky note"
+        data-tooltip="Sticky note"
         className="tool-button"
         onClick={() => onSelectShape("textbox")}
       >
@@ -67,12 +82,15 @@ export function ShapeMenu({
         {showShortcuts && <ShortcutHint shortcut="5" />}
       </button>
 
-            <button
+      <button
+        type="button"
+        aria-label="Text"
+        data-tooltip="Text"
         className="tool-button"
         onClick={() => onSelectShape("text")}
       >
         <TextIcon />
-        {showShortcuts && <ShortcutHint shortcut="5" />}
+        {showShortcuts && <ShortcutHint shortcut="6" />}
       </button>
 
     </div>

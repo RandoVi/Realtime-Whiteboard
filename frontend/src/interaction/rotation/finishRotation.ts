@@ -1,4 +1,6 @@
 import type { CanvasInteractionContext } from "../CanvasInteractionContext"
+import { clearObjectPreview } from "../helpers/clearObjectPreview";
+
 
 export function finishRotation({
     context,
@@ -9,6 +11,7 @@ export function finishRotation({
     const {
         interactionRef,
         editor,
+        presence,
     } = context
 
     const interaction = interactionRef.current
@@ -34,6 +37,8 @@ export function finishRotation({
             rotation: interaction.preview.rotation,
         },
     })
+
+    clearObjectPreview({ presence });
 
     interactionRef.current = {
         type: "idle",

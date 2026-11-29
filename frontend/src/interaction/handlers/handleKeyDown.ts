@@ -4,7 +4,7 @@ type Args = {
   setShowCoordinates: React.Dispatch<React.SetStateAction<boolean>>
   getSelectedObjectId: () => string | null
   editor: Editor
-  updateInteractionAtCurrentPointer: (constrain: boolean) => void;
+  updateInteractionAtCurrentPointer: (constrain: boolean, axisOnly: boolean) => void;
 }
 // Handles key down events for the whiteboard application, including toggling 
 // coordinate display and deleting selected objects
@@ -15,9 +15,9 @@ export function handleKeyDown({
   updateInteractionAtCurrentPointer,
 }: Args) {
   return (event: KeyboardEvent) => {
-    // Ctrl pressed
-    if (event.key === "Control" && !event.repeat) {
-      updateInteractionAtCurrentPointer(true);
+    // Modifier changes should update an active resize at the current pointer.
+    if ((event.key === "Control" || event.key === "Alt") && !event.repeat) {
+      updateInteractionAtCurrentPointer(event.ctrlKey, event.ctrlKey && event.altKey);
       return;
     }
 

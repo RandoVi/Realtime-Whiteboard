@@ -75,11 +75,20 @@ it("previews a rotation and commits it when the drag finishes", () => {
   });
 
   expect(finishRotation({ context })).toBe(true);
+
+  expect(send).toHaveBeenLastCalledWith({
+    type: "objectPreview",
+    previewType: "clear",
+  });
+  expect(send).toHaveBeenCalledTimes(2); // Update preview, then clear.
+
   expect(execute).toHaveBeenLastCalledWith({
     type: "updateBoardObject",
     boardObjectId: rectangle.id,
     updates: { rotation: Math.PI / 2 },
   });
+
+
   expect(context.interactionRef.current.type).toBe("idle");
   expect(requestRender).toHaveBeenCalledTimes(2);
 });

@@ -6,7 +6,6 @@ import { renderWhiteboardOverlays, renderWhiteboardScene } from "./renderWhitebo
 
 import { createEditor } from "../editor/createEditor";
 import { createDocument } from "../document/createDocument";
-import { getObjectById } from "../objects/getObjectById";
 import { DEFAULT_FILL, DEFAULT_STROKE_COLOR, DEFAULT_STROKE_WIDTH } from "../objects/defaults";
 
 import { SocketCollaboration } from "../network/collaboration/SocketCollaboration";
@@ -91,6 +90,9 @@ function Whiteboard() {
     useState<BoardObject["type"] | null>(null);
 
   const [, setDocumentRevision] = useState(0)
+  const inspectorRefreshRef = useRef<(() => void) | null>(null)
+  const [resizeObjectType, setResizeObjectType] = useState<BoardObject['type'] | null>(null)
+  const resizeObjectTypeRef = useRef<BoardObject['type'] | null>(null)
   const [, setCursorRevision] = useState(0);
 
   const openShapeMenu = () => {
@@ -230,6 +232,24 @@ function Whiteboard() {
       renderDirtyRef.current = false;
 
       render();
+
+      const interaction = interactionRef.current;
+      const nextResizeObjectType = interaction.type === "resizing"
+        ? interaction.original.type
+        : null;
+      if (resizeObjectTypeRef.current !== nextResizeObjectType) {
+        resizeObjectTypeRef.current = nextResizeObjectType;
+        setResizeObjectType(nextResizeObjectType);
+      }
+
+      if (
+        selectedObjectIdRef.current &&
+        (interaction.type === "moving" ||
+          interaction.type === "resizing" ||
+          interaction.type === "rotating")
+      ) {
+        inspectorRefreshRef.current?.();
+      }
     });
   };
 
@@ -362,10 +382,6 @@ function Whiteboard() {
       }
     }
   }, [])
-
-  const selectedObject = selectedObjectId
-    ? getObjectById(document.objectsRef.current, selectedObjectId)
-    : undefined
 
   const handleCreate = () => {
     const name = username.trim();
@@ -603,11 +619,14 @@ function Whiteboard() {
       <ToolShortcuts
         editor={editor}
         tool={tool}
+        hasSelection={selectedObjectId !== null}
+        openMenu={showShapeMenu ? "shape" : showDrawingMenu ? "drawing" : null}
+        resizeObjectType={resizeObjectType}
       />
 
       <BottomToolbar
         tool={tool}
-        setTool={setTool}
+        setTool={selectTool}
         onShapeClick={openShapeMenu}
         onDrawingClick={openDrawingMenu}
         showDrawingMenu={showDrawingMenu}
@@ -618,7 +637,13 @@ function Whiteboard() {
         }
       />
       {selectedObjectId && (
-        <ObjectInspector object={selectedObject} editor={editor} />
+        <ObjectInspector
+          objects={document.objectsRef.current}
+          selectedObjectId={selectedObjectId}
+          interactionRef={interactionRef}
+          previewRefreshRef={inspectorRefreshRef}
+          editor={editor}
+        />
 
       )}
 

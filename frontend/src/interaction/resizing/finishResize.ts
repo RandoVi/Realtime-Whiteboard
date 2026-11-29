@@ -1,6 +1,8 @@
 import { normalizeObject } from "../../objects/normalizeObject";
 import type { CanvasInteractionContext } from "../CanvasInteractionContext"
 import { getObjectResizeUpdates } from "../helpers/getObjectResizeUpdates";
+import { clearObjectPreview } from "../helpers/clearObjectPreview";
+
 
 type Args = {
   context: CanvasInteractionContext
@@ -14,6 +16,7 @@ export function handleResizeMouseUp({
   const {
     interactionRef,
     editor,
+    presence,
   } = context;
 
   const interaction = interactionRef.current;
@@ -29,6 +32,8 @@ export function handleResizeMouseUp({
     boardObjectId: interaction.objectId,
     updates: getObjectResizeUpdates(normalized),
   });
+
+  clearObjectPreview({ presence });
 
   interactionRef.current = {
     type: "idle",

@@ -62,6 +62,13 @@ it("previews resized dimensions and commits them on mouse up", () => {
   expect(rectangle.width).toBe(100); // Only the preview has changed.
 
   expect(handleResizeMouseUp({ context })).toBe(true);
+
+  expect(send).toHaveBeenLastCalledWith({
+    type: "objectPreview",
+    previewType: "clear",
+  });
+  expect(send).toHaveBeenCalledTimes(2); // Update preview, then clear.
+  
   expect(execute).toHaveBeenCalledWith({
     type: "updateBoardObject",
     boardObjectId: rectangle.id,
@@ -70,5 +77,12 @@ it("previews resized dimensions and commits them on mouse up", () => {
       height: 80,
     }),
   });
+
+  expect(send).toHaveBeenLastCalledWith({
+    type: "objectPreview",
+    previewType: "clear",
+  });
+  expect(send).toHaveBeenCalledTimes(2); // Update preview, then clear.
+
   expect(context.interactionRef.current.type).toBe("idle");
 });

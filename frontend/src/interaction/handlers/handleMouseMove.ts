@@ -13,6 +13,7 @@ type Args = {
     pointer: Point;
     context: CanvasInteractionContext;
     constrain: boolean
+    axisOnly?: boolean
 }
 
 export function handleMouseMove({
@@ -20,6 +21,7 @@ export function handleMouseMove({
     pointer,
     context,
     constrain,
+    axisOnly = false,
 }: Args) {
 
     context.presence.sendCursor(world);
@@ -40,6 +42,7 @@ export function handleMouseMove({
                 world,
                 context,
                 constrain,
+                axisOnly,
             });
             break;
 
