@@ -21,4 +21,18 @@ export const penProperties: ObjectProperty<ObjectStyle>[] = [
         step: 1,
         editable: true,
     },
+    {
+        key: "continuousDraw",
+        label: "Continuous",
+        type: "boolean",
+        section: "appearance",
+        editable: true,
+    },
+    {
+        key: "smoothing",
+        label: "Smooth",
+        type: "boolean",
+        section: "appearance",
+        editable: true,
+    },
 ];

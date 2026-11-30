@@ -1,6 +1,17 @@
 Patches file has latest updates on the top.
 
 Update 11/30/26
+feat(frontend): edit disconnected stroke lines and improve drawing controls
+Status: Committed
+
+- Add disconnected lines and dots to one stroke object, with live previews, undoable updates, and correct rendering, selection, and hit testing
+- Add persistent Continuous drawing toggles in the inspector and stroke settings; Alt switches the mode for a selected stroke or before drawing
+- Add optional stroke smoothing, toggled with Space or its inspector and toolbar buttons; keep segment ends fixed and expose the smoothing weight in code
+- Let inspector number fields be cleared while typing, and ignore board and toolbar shortcuts when an editable field has focus
+- Make Escape clear single or multiple selections and cancel an active selection drag
+- Persist the new stroke fields through shared types and backend validation; verify with 68 passing frontend tests, a frontend build, and backend type checking
+
+Update 11/30/26
 feat(frontend): resize shapes from selection box sides
 Status: Committed
 

@@ -7,6 +7,7 @@ import type { CanvasInteractionContext } from "../CanvasInteractionContext"
 import { updateLaser } from "../laser/updateLaser"
 import { updateRotation } from "../rotation/updateRotation";
 import { updateSelection } from "../selection/updateSelection";
+import { updateAppendStroke } from "../stroke/appendStroke";
 
 type Args = {
     world: Point;
@@ -57,6 +58,10 @@ export function handleMouseMove({
                 context,
                 constrain,
             });
+            break;
+
+        case "appendingStroke":
+            updateAppendStroke({ world, context, constrain });
             break;
 
         case "laser":

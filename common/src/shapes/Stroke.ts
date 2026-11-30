@@ -6,6 +6,13 @@ export type Stroke = {
 
   points: Point[]
 
+  // Index of the first point of each additional disconnected line.
+  breaks?: number[]
+
+  continuousDraw?: boolean
+
+  smoothing?: boolean
+
   stroke: string
 
   strokeWidth: number

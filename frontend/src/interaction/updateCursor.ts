@@ -17,6 +17,7 @@ export function updateCursor(
             break;
 
         case "drawing":
+        case "appendingStroke":
         case "laser":
             canvas.style.cursor = "crosshair";
             break;

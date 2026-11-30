@@ -108,7 +108,7 @@ export function renderWhiteboardOverlays({
       }
 
       if (
-        (interaction.type === "resizing" || interaction.type === "rotating") &&
+        (interaction.type === "resizing" || interaction.type === "rotating" || interaction.type === "appendingStroke") &&
         interaction.preview.id === object.id
       ) {
         renderedObject = interaction.preview;

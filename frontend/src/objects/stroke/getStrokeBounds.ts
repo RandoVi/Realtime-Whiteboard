@@ -1,11 +1,13 @@
 import type { SelectionBounds } from "../../interaction/selection/getSelectionBounds";
 import type { Point } from "@common/types";
 import type { Stroke } from "@common/shapes";
+import { getStrokeDisplayPoints } from "./getStrokeDisplayPoints";
 
 export function getStrokeBounds(
   stroke: Stroke
 ): SelectionBounds {
-  if (stroke.points.length === 0) {
+  const points = getStrokeDisplayPoints(stroke);
+  if (points.length === 0) {
     const center: Point = {
       x: 0,
       y: 0,
@@ -22,12 +24,12 @@ export function getStrokeBounds(
     };
   }
 
-  let left = stroke.points[0].x;
-  let right = stroke.points[0].x;
-  let top = stroke.points[0].y;
-  let bottom = stroke.points[0].y;
+  let left = points[0].x;
+  let right = points[0].x;
+  let top = points[0].y;
+  let bottom = points[0].y;
 
-  for (const point of stroke.points) {
+  for (const point of points) {
     left = Math.min(left, point.x);
     right = Math.max(right, point.x);
     top = Math.min(top, point.y);

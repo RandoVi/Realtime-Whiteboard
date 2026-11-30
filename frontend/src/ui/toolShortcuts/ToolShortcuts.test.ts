@@ -9,6 +9,12 @@ describe('contextual shortcut hints', () => {
         expect(getToolShortcutHints('stroke', false, null)).toContainEqual(
             { key: 'CTRL', name: 'Straight Line' },
         );
+        expect(getToolShortcutHints('stroke', false, null)).toContainEqual(
+            { key: 'ALT', name: 'Toggle continuous draw' },
+        );
+        expect(getToolShortcutHints('stroke', false, null)).toContainEqual(
+            { key: 'SPACE', name: 'Toggle smoothing' },
+        );
         expect(getToolShortcutHints('rectangle', false, null)).toContainEqual(
             { key: 'CTRL', name: 'Square' },
         );
@@ -20,6 +26,9 @@ describe('contextual shortcut hints', () => {
             { key: 'CTRL', name: 'Multi-select' },
             { key: 'DEL', name: 'Delete Selection' },
         ]);
+        expect(getToolShortcutHints('select', true, null, null, true)).toContainEqual(
+            { key: 'ALT', name: 'Toggle continuous draw' },
+        );
     });
 
     it('shows menu keys in place of tool keys', () => {

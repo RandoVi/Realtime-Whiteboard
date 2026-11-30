@@ -33,4 +33,15 @@ describe("hitTestStroke", () => {
   it("does not select an empty stroke", () => {
     expect(hitTestStroke({ x: 0, y: 0 }, { ...line, points: [] })).toBe(false);
   });
+
+  it("does not hit the gap between disconnected lines", () => {
+    const disconnected: Stroke = {
+      ...line,
+      points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 80, y: 0 }, { x: 100, y: 0 }],
+      breaks: [2],
+    };
+    expect(hitTestStroke({ x: 10, y: 0 }, disconnected)).toBe(true);
+    expect(hitTestStroke({ x: 50, y: 0 }, disconnected)).toBe(false);
+    expect(hitTestStroke({ x: 90, y: 0 }, disconnected)).toBe(true);
+  });
 });

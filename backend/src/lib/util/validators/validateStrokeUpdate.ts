@@ -7,6 +7,9 @@ export function validateStrokeUpdate(
     const allowedFields = [
         "id",
         "points",
+        "breaks",
+        "continuousDraw",
+        "smoothing",
         "stroke",
         "strokeWidth",
     ];

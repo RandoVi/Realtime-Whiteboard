@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ObjectProperty } from "../../objects/properties/ObjectProperty";
 
 type Props = {
@@ -15,23 +16,27 @@ export function PropertyInput({
 
     switch (property.type) {
 
+        case "boolean":
+            return (
+                <button
+                    className="property-toggle"
+                    type="button"
+                    aria-pressed={value === true}
+                    disabled={disabled}
+                    aria-label={`${property.label}: ${value === true ? "on" : "off"}`}
+                    onClick={() => onChange(value !== true)}
+                >
+                    {value === true ? "On" : "Off"}
+                </button>
+            );
+
         case "number":
             return (
-                <input
-                    className="property-input"
-                    type="number"
-                    min={property.min}
-                    max={property.max}
-                    step={property.step}
-                    value={
-                        typeof value === "number"
-                            ? Number(value.toFixed(2))
-                            : String(value)
-                    }
+                <NumberPropertyInput
+                    property={property}
+                    value={value}
+                    onChange={onChange}
                     disabled={disabled}
-                    onChange={event =>
-                        onChange(Number(event.target.value))
-                    }
                 />
             );
 
@@ -116,4 +121,37 @@ export function PropertyInput({
                 </select>
             );
     }
+}
+
+function NumberPropertyInput({
+    property,
+    value,
+    onChange,
+    disabled,
+}: Props & { disabled: boolean }) {
+    const [draft, setDraft] = useState<string | null>(null);
+    const displayedValue = draft ?? (
+        typeof value === "number" ? String(Number(value.toFixed(2))) : String(value ?? "")
+    );
+
+    return (
+        <input
+            className="property-input"
+            type="number"
+            min={property.type === "number" ? property.min : undefined}
+            max={property.type === "number" ? property.max : undefined}
+            step={property.type === "number" ? property.step : undefined}
+            value={displayedValue}
+            disabled={disabled}
+            onFocus={() => setDraft(displayedValue)}
+            onBlur={() => setDraft(null)}
+            onChange={event => {
+                const next = event.target.value;
+                setDraft(next);
+                if (next !== "" && Number.isFinite(Number(next))) {
+                    onChange(Number(next));
+                }
+            }}
+        />
+    );
 }

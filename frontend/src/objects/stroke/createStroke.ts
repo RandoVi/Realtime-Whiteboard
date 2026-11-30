@@ -14,5 +14,7 @@ export function createStroke(
         points: [point],
         stroke: style.stroke,
         strokeWidth: style.strokeWidth,
+        continuousDraw: style.continuousDraw ?? false,
+        smoothing: style.smoothing ?? false,
     };
 }

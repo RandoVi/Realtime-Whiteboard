@@ -1,4 +1,5 @@
 import type { Point, BoardObject, RotatableObject } from "@common/types"
+import type { Stroke } from "@common/shapes"
 import type { ResizeHandle } from '../types/selection'
 
 export type Interaction =
@@ -15,6 +16,15 @@ export type Interaction =
         type: 'drawing'
         start: Point
         preview: BoardObject
+    }
+
+    | {
+        type: 'appendingStroke'
+        objectId: string
+        start: Point
+        original: Stroke
+        preview: Stroke
+        segment: Point[]
     }
 
     | {

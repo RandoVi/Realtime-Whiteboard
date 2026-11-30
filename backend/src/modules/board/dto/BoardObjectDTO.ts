@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, IsArray, ValidateNested } from "class-validator";
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsArray, IsBoolean, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { LaserPointsDTO } from "../../../lib/util/PointDTO";
 
@@ -45,6 +45,19 @@ export class BoardObjectDTO {
     @ValidateNested({ each: true })
     @Type(() => LaserPointsDTO)
     points?: LaserPointsDTO;
+
+    @IsOptional()
+    @IsArray()
+    @IsNumber({}, { each: true })
+    breaks?: number[];
+
+    @IsOptional()
+    @IsBoolean()
+    continuousDraw?: boolean;
+
+    @IsOptional()
+    @IsBoolean()
+    smoothing?: boolean;
 
     @IsOptional()
     @IsString()

@@ -13,6 +13,7 @@ export function getToolShortcutHints(
     hasSelection: boolean,
     openMenu: OpenToolMenu,
     resizeObjectType: BoardObject['type'] | null = null,
+    selectedStroke = false,
 ): KeyHint[] {
     const hints: KeyHint[] = [{ key: 'M', name: 'Board Info' }];
 
@@ -45,6 +46,11 @@ export function getToolShortcutHints(
         tool === 'text' || tool === 'textbox'
     ) {
         hints.push({ key: 'CTRL', name: 'Square' });
+    }
+
+    if (tool === 'stroke' || (tool === 'select' && selectedStroke)) {
+        hints.push({ key: 'ALT', name: 'Toggle continuous draw' });
+        hints.push({ key: 'SPACE', name: 'Toggle smoothing' });
     }
 
     if (hasSelection) {

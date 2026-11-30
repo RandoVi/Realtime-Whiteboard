@@ -21,6 +21,9 @@ export function validateStroke(data: BoardObjectDTO): BoardObject {
         id: data.id,
         type: "stroke",
         points: data.points,
+        ...(data.breaks !== undefined ? { breaks: data.breaks } : {}),
+        ...(data.continuousDraw !== undefined ? { continuousDraw: data.continuousDraw } : {}),
+        ...(data.smoothing !== undefined ? { smoothing: data.smoothing } : {}),
         stroke: data.stroke,
         strokeWidth: data.strokeWidth,
     };

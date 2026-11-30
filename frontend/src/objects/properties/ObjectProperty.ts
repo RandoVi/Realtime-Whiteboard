@@ -22,6 +22,10 @@ type ColorProperty<T> = BaseProperty<T> & {
     type: "color";
 };
 
+type BooleanProperty<T> = BaseProperty<T> & {
+    type: "boolean";
+};
+
 type TextProperty<T> = BaseProperty<T> & {
     type: "text";
 };
@@ -37,5 +41,6 @@ type SelectProperty<T> = BaseProperty<T> & {
 export type ObjectProperty<T = any> =
     | NumberProperty<T>
     | ColorProperty<T>
+    | BooleanProperty<T>
     | TextProperty<T>
     | SelectProperty<T>;

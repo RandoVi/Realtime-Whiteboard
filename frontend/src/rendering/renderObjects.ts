@@ -81,7 +81,8 @@ export function renderObjects(
     if (
       (
         interaction.type === "resizing" ||
-        interaction.type === "rotating"
+        interaction.type === "rotating" ||
+        interaction.type === "appendingStroke"
       ) &&
       interaction.preview.id === object.id
     ) {

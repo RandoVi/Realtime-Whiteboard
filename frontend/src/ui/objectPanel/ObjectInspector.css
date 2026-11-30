@@ -129,6 +129,24 @@
   justify-content: flex-end;
 }
 
+.property-toggle {
+  min-width: 58px;
+  height: 32px;
+  border: 1px solid #d8d8d8;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #555;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.property-toggle[aria-pressed="true"] {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+
 
 /* ------------------------------------------------ */
 /* All normal property controls                    */

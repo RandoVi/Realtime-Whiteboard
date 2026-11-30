@@ -48,6 +48,15 @@ export class BoardObject {
   @Prop({required: false, type: [MongooseSchema.Types.Mixed],})
   points?: LaserPointsDTO;
 
+  @Prop({ required: false, type: [Number] })
+  breaks?: number[];
+
+  @Prop({ required: false, type: Boolean })
+  continuousDraw?: boolean;
+
+  @Prop({ required: false, type: Boolean })
+  smoothing?: boolean;
+
   @Prop({ required: false, type: String })
   text?: string;
 

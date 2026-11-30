@@ -3,4 +3,6 @@ export type ObjectStyle = {
     stroke: string;
     strokeWidth: number;
     background?: string;
+    continuousDraw?: boolean;
+    smoothing?: boolean;
 };

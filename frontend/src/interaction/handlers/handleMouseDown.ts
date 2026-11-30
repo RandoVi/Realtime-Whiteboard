@@ -6,6 +6,7 @@ import { handleSelectMouseDown } from "./handleSelectMouseDown";
 import { beginPan } from "../panning/beginPan";
 import { beginDrawing } from "../drawing/beginDrawing";
 import { beginLaser } from "../laser/beginLaser";
+import { beginAppendStroke } from "../stroke/appendStroke";
 
 
 type Args = {
@@ -26,6 +27,11 @@ export function handleMouseDown({
     context,
     multiSelect,
 }: Args) {
+
+    if ((tool === "select" || tool === "stroke") && !multiSelect &&
+        beginAppendStroke({ world, context })) {
+        return;
+    }
 
     switch (tool) {
 

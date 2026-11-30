@@ -33,6 +33,7 @@ import { penProperties } from "../ui/penProperties";
 import { ToolShortcuts } from "../ui/toolShortcuts/ToolShortcuts";
 import { initializeBoard } from "./initializeBoard";
 import { removeFinishedLasers } from "../rendering/removeFinishedLasers";
+import { isEditableEventTarget } from "../interaction/isEditableEventTarget";
 
 const SHAPE_MENU_TOOLS = [
   "rectangle",
@@ -83,6 +84,8 @@ function Whiteboard() {
     fill: DEFAULT_FILL,
     stroke: DEFAULT_STROKE_COLOR,
     strokeWidth: DEFAULT_STROKE_WIDTH,
+    continuousDraw: false,
+    smoothing: false,
     background: "#FEF3C7",
   });
 
@@ -475,6 +478,44 @@ function Whiteboard() {
         return;
       }
 
+      if (isEditableEventTarget(event.target)) {
+        return;
+      }
+
+      const strokeSetting = event.key === "Alt"
+        ? "continuousDraw"
+        : event.code === "Space" || event.key === " "
+          ? "smoothing"
+          : null;
+      if (strokeSetting && !event.repeat && !event.ctrlKey && !event.metaKey &&
+          !(strokeSetting === "smoothing" && event.altKey)) {
+        if (tool === "stroke") {
+          event.preventDefault();
+          const enabled = !objectSettings[strokeSetting];
+          setObjectSettings(previous => ({ ...previous, [strokeSetting]: enabled }));
+          const interaction = interactionRef.current;
+          if (interaction.type === "drawing" && interaction.preview.type === "stroke") {
+            interaction.preview[strokeSetting] = enabled;
+          }
+          return;
+        }
+
+        if (tool === "select") {
+          const selected = editor.getSelectedObject();
+          if (selected?.type === "stroke") {
+            event.preventDefault();
+            editor.execute({
+              type: "updateBoardObject",
+              boardObjectId: selected.id,
+              updates: strokeSetting === "smoothing"
+                ? { smoothing: !selected.smoothing }
+                : { continuousDraw: !selected.continuousDraw },
+            });
+            return;
+          }
+        }
+      }
+
       if (
         event.ctrlKey ||
         event.altKey ||
@@ -558,6 +599,11 @@ function Whiteboard() {
     showDrawingMenu,
     showShapeMenu,
     showShapeSettings,
+    tool,
+    editor,
+    interactionRef,
+    objectSettings.continuousDraw,
+    objectSettings.smoothing,
   ]);
 
 
@@ -622,6 +668,7 @@ function Whiteboard() {
         hasSelection={selectedObjectId !== null}
         openMenu={showShapeMenu ? "shape" : showDrawingMenu ? "drawing" : null}
         resizeObjectType={resizeObjectType}
+        selectedStroke={editor.getSelectedObject()?.type === "stroke"}
       />
 
       <BottomToolbar

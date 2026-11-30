@@ -24,6 +24,7 @@ import { handleMouseUp } from "../../interaction/handlers/handleMouseUp";
 import { handleZoom } from "../../interaction/handlers/handleZoom";
 import { getSelectionHandle } from "../../interaction/selection/getSelectionHandle";
 import { getSelectionCursor } from "../../interaction/selection/getSelectionCursor";
+import { deselectObjects } from "../../interaction/selection/deselectObjects";
 import type { Presence } from "../../network/presence/Presence";
 import type { RemotePresence } from "../../network/presence/RemotePresence";
 import type { ObjectStyle } from "../../objects/ObjectStyle";
@@ -130,6 +131,7 @@ export function useWhiteboardInput({
       getSelectedObjectId: () => selectedObjectIdRef.current,
       editor,
       updateInteractionAtCurrentPointer: updateInteraction,
+      deselectObjects: () => deselectObjects(context),
     });
 
     const handleKeyUp = (event: KeyboardEvent) => {

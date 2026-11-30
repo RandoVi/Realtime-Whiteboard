@@ -14,10 +14,11 @@ type ToolShortcutsProps = {
     hasSelection: boolean;
     openMenu: OpenToolMenu;
     resizeObjectType: BoardObject['type'] | null;
+    selectedStroke?: boolean;
 };
 
-export function ToolShortcuts({ editor, tool, hasSelection, openMenu, resizeObjectType }: ToolShortcutsProps) {
-    const hints = getToolShortcutHints(tool, hasSelection, openMenu, resizeObjectType);
+export function ToolShortcuts({ editor, tool, hasSelection, openMenu, resizeObjectType, selectedStroke }: ToolShortcutsProps) {
+    const hints = getToolShortcutHints(tool, hasSelection, openMenu, resizeObjectType, selectedStroke);
 
     return (
         <div className={styles.toolShortcuts}>

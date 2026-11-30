@@ -121,7 +121,7 @@ export function handleRemotePresenceCommand({
         }
 
         if (
-          interaction.type === "resizing" &&
+          (interaction.type === "resizing" || interaction.type === "appendingStroke") &&
           remoteSelectedIds.includes(interaction.objectId)
         ) {
           interactionRef.current = { type: "idle" };

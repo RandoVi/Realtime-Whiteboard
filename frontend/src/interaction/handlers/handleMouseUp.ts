@@ -7,6 +7,7 @@ import type { CanvasInteractionContext } from "../CanvasInteractionContext"
 import { finishLaser } from "../laser/finishLaser"
 import { finishRotation } from "../rotation/finishRotation"
 import { finishSelection } from "../selection/finishSelection"
+import { finishAppendStroke } from "../stroke/appendStroke"
 
 type Args = {
   context: CanvasInteractionContext
@@ -32,6 +33,10 @@ export function handleMouseUp({
         context
       })
       break
+
+    case "appendingStroke":
+      finishAppendStroke(context);
+      break;
 
     case "laser":
       finishLaser({

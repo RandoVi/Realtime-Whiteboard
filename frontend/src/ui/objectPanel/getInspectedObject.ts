@@ -22,7 +22,7 @@ export function getInspectedObject(
   }
 
   if (
-    (interaction.type === "resizing" || interaction.type === "rotating") &&
+    (interaction.type === "resizing" || interaction.type === "rotating" || interaction.type === "appendingStroke") &&
     interaction.objectId === selectedObjectId
   ) {
     return interaction.preview;
