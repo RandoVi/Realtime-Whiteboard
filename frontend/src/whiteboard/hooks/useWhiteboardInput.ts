@@ -22,6 +22,8 @@ import { handleMouseDown as handleInteractionMouseDown } from "../../interaction
 import { handleMouseMove as handleInteractionMouseMove } from "../../interaction/handlers/handleMouseMove";
 import { handleMouseUp } from "../../interaction/handlers/handleMouseUp";
 import { handleZoom } from "../../interaction/handlers/handleZoom";
+import { getSelectionHandle } from "../../interaction/selection/getSelectionHandle";
+import { getSelectionCursor } from "../../interaction/selection/getSelectionCursor";
 import type { Presence } from "../../network/presence/Presence";
 import type { RemotePresence } from "../../network/presence/RemotePresence";
 import type { ObjectStyle } from "../../objects/ObjectStyle";
@@ -114,13 +116,12 @@ export function useWhiteboardInput({
       localLasers,
     };
 
-    const updateInteraction = (constrain: boolean, axisOnly: boolean) => {
+    const updateInteraction = (constrain: boolean) => {
       updateInteractionAtCurrentPointer({
         pointer: mouseScreenRef.current,
         camera: cameraRef.current,
         context,
         constrain,
-        axisOnly,
       });
     };
 
@@ -132,8 +133,8 @@ export function useWhiteboardInput({
     });
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Control" || event.key === "Alt") {
-        updateInteraction(event.ctrlKey, event.ctrlKey && event.altKey);
+      if (event.key === "Control") {
+        updateInteraction(false);
       }
     };
 
@@ -175,8 +176,16 @@ export function useWhiteboardInput({
         world,
         context,
         constrain: event.ctrlKey,
-        axisOnly: event.ctrlKey && event.altKey,
       });
+
+      if (tool === "select" && interactionRef.current.type === "idle") {
+        const selectedObject = editor.getSelectedObject();
+        const handle = getSelectionHandle(selectedObject, pointer, cameraRef.current);
+        canvas.style.cursor = getSelectionCursor(
+          handle,
+          selectedObject && "rotation" in selectedObject ? selectedObject.rotation : 0,
+        );
+      }
     };
 
     const handleMouseDown = (event: MouseEvent) => {
@@ -186,6 +195,7 @@ export function useWhiteboardInput({
 
       onStartInteraction();
       const pointer = getPointer(event, canvas);
+      mouseScreenRef.current = pointer;
       const world = screenToWorld(pointer, cameraRef.current);
 
       handleInteractionMouseDown({

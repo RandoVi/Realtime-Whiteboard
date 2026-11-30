@@ -3,6 +3,7 @@ import type { Point } from "@common/types"
 import type { ResizeHandle } from "../../types/selection"
 import { inverseRotatePoint } from "../../interaction/helpers/rotatePoint"
 import { constrainResize } from "../constrainResize"
+import { alignRotatedResize } from "../alignRotatedResize"
 
 export function resizeRectangle(
     rectangle: Rectangle,
@@ -22,10 +23,33 @@ export function resizeRectangle(
         original.rotation,
     )
 
+    rectangle.x = original.x
+    rectangle.y = original.y
+    rectangle.width = original.width
+    rectangle.height = original.height
+
     let x = localPoint.x
     let y = localPoint.y
 
     switch (handle) {
+
+        case "w":
+            rectangle.x = x
+            rectangle.width = original.x + original.width - x
+            break
+
+        case "e":
+            rectangle.width = x - original.x
+            break
+
+        case "n":
+            rectangle.y = y
+            rectangle.height = original.y + original.height - y
+            break
+
+        case "s":
+            rectangle.height = y - original.y
+            break
 
         case "se":
             rectangle.width =
@@ -83,4 +107,6 @@ export function resizeRectangle(
             handle,
         )
     }
+
+    alignRotatedResize(rectangle, original)
 }

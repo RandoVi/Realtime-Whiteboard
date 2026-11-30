@@ -6,5 +6,12 @@ export type ResizeHandle =
     | 'ne'
     | 'sw'
     | 'se'
+    | 'n'
+    | 's'
     | "w"
     | "e";
+
+export const CORNER_RESIZE_HANDLES: ResizeHandle[] = ['nw', 'ne', 'sw', 'se'];
+export const BOX_RESIZE_HANDLES: ResizeHandle[] = [
+    'nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e',
+];

@@ -1,4 +1,4 @@
-import type { ResizeHandle } from "../../types/selection";
+import { BOX_RESIZE_HANDLES, type ResizeHandle } from "../../types/selection";
 import type { Camera } from "../../camera/Camera";
 import type { SelectionBounds } from "./getSelectionBounds";
 
@@ -13,12 +13,7 @@ const HANDLE_OFFSET = 4;
 export function getResizeHandles(
     bounds: SelectionBounds,
     camera: Camera,
-    handleTypes: ResizeHandle[] = [
-        "nw",
-        "ne",
-        "sw",
-        "se",
-    ],
+    handleTypes: ResizeHandle[] = BOX_RESIZE_HANDLES,
 ): ResizeHandlePosition[] {
 
     const centerX =
@@ -84,6 +79,10 @@ export function getResizeHandles(
             halfWidth + HANDLE_OFFSET,
             halfHeight + HANDLE_OFFSET,
         ),
+
+        n: rotate(0, -halfHeight - HANDLE_OFFSET),
+
+        s: rotate(0, halfHeight + HANDLE_OFFSET),
 
         w: rotate(
             -halfWidth - HANDLE_OFFSET,

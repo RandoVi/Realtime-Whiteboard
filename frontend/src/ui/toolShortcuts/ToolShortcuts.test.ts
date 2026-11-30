@@ -12,6 +12,9 @@ describe('contextual shortcut hints', () => {
         expect(getToolShortcutHints('rectangle', false, null)).toContainEqual(
             { key: 'CTRL', name: 'Square' },
         );
+        expect(getToolShortcutHints('triangle', false, null)).toContainEqual(
+            { key: 'CTRL', name: 'Square' },
+        );
         expect(getToolShortcutHints('select', true, null)).toEqual([
             { key: 'M', name: 'Board Info' },
             { key: 'CTRL', name: 'Multi-select' },
@@ -34,11 +37,11 @@ describe('contextual shortcut hints', () => {
         expect(getToolShortcutHints('select', true, null, 'rectangle')).toEqual([
             { key: 'M', name: 'Board Info' },
             { key: 'CTRL', name: 'Square resize' },
-            { key: 'CTRL + ALT', name: 'Resize X or Y only' },
             { key: 'DEL', name: 'Delete Selection' },
         ]);
-        expect(getToolShortcutHints('select', true, null, 'circle')).not.toContainEqual(
-            { key: 'CTRL + ALT', name: 'Resize X or Y only' },
-        );
+        expect(getToolShortcutHints('select', true, null, 'circle')).toEqual([
+            { key: 'M', name: 'Board Info' },
+            { key: 'DEL', name: 'Delete Selection' },
+        ]);
     });
 });

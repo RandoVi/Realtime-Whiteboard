@@ -3,6 +3,7 @@ import type { Arrow } from "@common/shapes"
 import type { Point } from "@common/types"
 import { inverseRotatePoint } from "../../interaction/helpers/rotatePoint"
 import { constrainResize } from "../constrainResize"
+import { alignRotatedResize } from "../alignRotatedResize"
 
 export function resizeArrow(
     arrow: Arrow,
@@ -22,9 +23,32 @@ export function resizeArrow(
         original.rotation,
     )
 
+    arrow.x = original.x
+    arrow.y = original.y
+    arrow.width = original.width
+    arrow.height = original.height
+
 
 
     switch (handle) {
+
+        case "w":
+            arrow.x = localPoint.x
+            arrow.width = original.x + original.width - localPoint.x
+            break
+
+        case "e":
+            arrow.width = localPoint.x - original.x
+            break
+
+        case "n":
+            arrow.y = localPoint.y
+            arrow.height = original.y + original.height - localPoint.y
+            break
+
+        case "s":
+            arrow.height = localPoint.y - original.y
+            break
 
         case "se":
             arrow.width =
@@ -92,4 +116,6 @@ export function resizeArrow(
             handle,
         )
     }
+
+    alignRotatedResize(arrow, original)
 }

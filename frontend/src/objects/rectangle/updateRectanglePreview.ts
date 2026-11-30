@@ -21,6 +21,6 @@ export function updateRectanglePreview(
     Math.abs(dy),
   );
 
-  rectangle.width = Math.sign(dx) * size;
-  rectangle.height = Math.sign(dy) * size;
+  rectangle.width = (Math.sign(dx) || 1) * size;
+  rectangle.height = (Math.sign(dy) || 1) * size;
 }

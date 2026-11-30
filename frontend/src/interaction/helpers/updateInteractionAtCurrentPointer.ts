@@ -8,7 +8,6 @@ type Args = {
   camera: Camera;
   context: CanvasInteractionContext;
   constrain: boolean;
-  axisOnly?: boolean;
 };
 
 export function updateInteractionAtCurrentPointer({
@@ -16,7 +15,6 @@ export function updateInteractionAtCurrentPointer({
   camera,
   context,
   constrain,
-  axisOnly = false,
 }: Args) {
   const world = screenToWorld(pointer, camera);
 
@@ -25,6 +23,5 @@ export function updateInteractionAtCurrentPointer({
     world,
     context,
     constrain,
-    axisOnly,
   });
 }

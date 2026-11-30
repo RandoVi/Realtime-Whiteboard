@@ -3,6 +3,7 @@ import type { Point } from "@common/types";
 import type { ResizeHandle } from "../../types/selection";
 import { inverseRotatePoint } from "../../interaction/helpers/rotatePoint";
 import { constrainResize } from "../constrainResize";
+import { alignRotatedResize } from "../alignRotatedResize";
 
 export function resizeTriangle(
     triangle: Triangle,
@@ -22,9 +23,32 @@ export function resizeTriangle(
         original.rotation,
     )
 
+    triangle.x = original.x
+    triangle.y = original.y
+    triangle.width = original.width
+    triangle.height = original.height
+
 
 
     switch (handle) {
+
+        case "w":
+            triangle.x = localPoint.x
+            triangle.width = original.x + original.width - localPoint.x
+            break
+
+        case "e":
+            triangle.width = localPoint.x - original.x
+            break
+
+        case "n":
+            triangle.y = localPoint.y
+            triangle.height = original.y + original.height - localPoint.y
+            break
+
+        case "s":
+            triangle.height = localPoint.y - original.y
+            break
 
         case "se":
             triangle.width =
@@ -82,5 +106,7 @@ export function resizeTriangle(
             handle,
         )
     }
+
+    alignRotatedResize(triangle, original)
 }
 

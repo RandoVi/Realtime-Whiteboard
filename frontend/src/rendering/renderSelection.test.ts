@@ -45,7 +45,7 @@ function makeContext() {
 }
 
 describe("renderSelection", () => {
-    it("keeps text selection and resize handles without a rotation handle", () => {
+    it("shows corner, side, and rotation handles for text", () => {
         const text: CanvasText = {
             id: "text-1",
             type: "text",
@@ -69,9 +69,9 @@ describe("renderSelection", () => {
             camera,
             "#000000",
         );
-        // Text has four corner resize handles and a rotation handle.
+        // Text has four corner handles, four side handles, and a rotation handle.
         expect(context.strokeRect).toHaveBeenCalledOnce();
-        expect(context.rect).toHaveBeenCalledTimes(4);
+        expect(context.rect).toHaveBeenCalledTimes(8);
         expect(context.arc).toHaveBeenCalled();
     });
 

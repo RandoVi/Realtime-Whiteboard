@@ -15,6 +15,20 @@ export function constrainResize(
     },
     handle: ResizeHandle,
 ) {
+    if (handle === 'w' || handle === 'e') {
+        const size = Math.abs(object.width)
+        object.height = size
+        object.y = original.y + (original.height - size) / 2
+        return
+    }
+
+    if (handle === 'n' || handle === 's') {
+        const size = Math.abs(object.height)
+        object.width = size
+        object.x = original.x + (original.width - size) / 2
+        return
+    }
+
     const size = Math.max(
         Math.abs(object.width),
         Math.abs(object.height),

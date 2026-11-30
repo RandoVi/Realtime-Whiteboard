@@ -6,6 +6,7 @@ import { renderCircle } from "./renderCircle"
 import { hitTestCircle } from "./hitTestCircle"
 import { updateCirclePreview } from "./updateCirclePreview"
 import type { Circle } from "@common/shapes"
+import { CORNER_RESIZE_HANDLES } from "../../types/selection"
 import { getCircleBounds } from "./getCircleBounds"
 import { getResizeHandleCircle } from "./getResizeHandleCircle"
 import { getCircleResizeUpdates } from "./getCircleResizeUpdates"
@@ -65,6 +66,7 @@ export const circleHandler: ObjectHandler<Circle> = {
   create: createCircle,
   move: moveCircle,
   resize: resizeCircle,
+  resizeHandles: CORNER_RESIZE_HANDLES,
   render: renderCircle,
   hitTest: hitTestCircle,
   updatePreview: updateCirclePreview,

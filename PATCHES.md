@@ -1,5 +1,16 @@
 Patches file has latest updates on the top.
 
+Update 11/30/26
+feat(frontend): resize shapes from selection box sides
+Status: Committed
+
+- Make Ctrl square creation available for rectangles, triangles, arrows, text, and sticky notes
+- Remove the Ctrl+Alt axis lock and its hints; add draggable selection box sides for X-only and Y-only resizing, with rotation-aware cursors
+- Keep circle resizing on its radius handles and keep Ctrl square resizing available on box handles
+- Anchor the opposite edge or corner when resizing rotated objects so repeated drags and commits do not shift them unexpectedly
+- Keep text height fixed during horizontal side resizing by stopping before wrapping would require a taller box
+- Verify with 59 passing frontend tests and a successful build; lint reports four existing Whiteboard hook dependency warnings
+
 Update 11/29/26
 fix(frontend): keep shape strokes inside their bounds
 Status: Committed

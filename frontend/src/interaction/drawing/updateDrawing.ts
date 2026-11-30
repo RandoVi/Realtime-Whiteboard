@@ -1,5 +1,5 @@
 import type { Point } from "@common/types";
-import { updatePreviewObject } from "../../objects/updatePreviewObject"
+import { applyDrawingModifiers } from "./applyDrawingModifiers"
 import type { CanvasInteractionContext } from "../CanvasInteractionContext"
 
 type Args = {
@@ -21,12 +21,7 @@ export function updateDrawing({
 
   const interaction = interactionRef.current;
 
-  updatePreviewObject(
-    interaction.preview,
-    interaction.start,
-    world,
-    constrain,
-  );
+  applyDrawingModifiers(interaction, world, constrain);
 
   presence.send({
     type: "objectPreview",

@@ -19,7 +19,6 @@ export function getToolShortcutHints(
     if (resizeObjectType) {
         if (resizeObjectType !== 'circle') {
             hints.push({ key: 'CTRL', name: 'Square resize' });
-            hints.push({ key: 'CTRL + ALT', name: 'Resize X or Y only' });
         }
 
         if (hasSelection) {
@@ -41,7 +40,10 @@ export function getToolShortcutHints(
         hints.push({ key: 'CTRL', name: 'Multi-select' });
     } else if (tool === 'stroke') {
         hints.push({ key: 'CTRL', name: 'Straight Line' });
-    } else if (tool === 'rectangle') {
+    } else if (
+        tool === 'rectangle' || tool === 'triangle' || tool === 'arrow' ||
+        tool === 'text' || tool === 'textbox'
+    ) {
         hints.push({ key: 'CTRL', name: 'Square' });
     }
 
