@@ -34,6 +34,11 @@ import { ToolShortcuts } from "../ui/toolShortcuts/ToolShortcuts";
 import { initializeBoard } from "./initializeBoard";
 import { removeFinishedLasers } from "../rendering/removeFinishedLasers";
 import { isEditableEventTarget } from "../interaction/isEditableEventTarget";
+import { ChatPanel } from "../ui/chat/ChatPanel";
+import { socket } from "../network/SocketClient";
+import type { BoardChatMessage } from "../types/BoardChatMessage";
+import type { BoardMember } from "../types/BoardMember";
+import { getBoardId } from "../network/board";
 
 const SHAPE_MENU_TOOLS = [
   "rectangle",
@@ -80,6 +85,9 @@ function Whiteboard() {
   const [showDrawingMenu, setShowDrawingMenu] = useState(false);
   const [showShapeMenu, setShowShapeMenu] = useState(false);
   const [showShapeSettings, setShowShapeSettings] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<BoardChatMessage[]>([]);
+  const [chatMembers, setChatMembers] = useState<BoardMember[]>([]);
   const [objectSettings, setObjectSettings] = useState({
     fill: DEFAULT_FILL,
     stroke: DEFAULT_STROKE_COLOR,
@@ -398,6 +406,8 @@ function Whiteboard() {
     collaboration.createBoard(
       name,
       (boardState) => {
+        setChatMessages(boardState.messages ?? []);
+        setChatMembers(boardState.users.map(user => ({ ...user, online: user.userId === boardState.userId })));
         initializeBoard({
           boardState,
           document,
@@ -417,6 +427,31 @@ function Whiteboard() {
       requestRender();
     });
   }, [collaboration, document]);
+
+  useEffect(() => {
+    const handleMessage = (message: BoardChatMessage) => {
+      setChatMessages(previous => previous.some(item => item.id === message.id)
+        ? previous
+        : [...previous, message].slice(-100));
+    };
+    socket.on("board-chat-message", handleMessage);
+    return () => { socket.off("board-chat-message", handleMessage); };
+  }, []);
+
+  useEffect(() => {
+    const handleMembers = (update: { boardId: string; members: BoardMember[] }) => {
+      if (update.boardId === getBoardId()) setChatMembers(update.members);
+    };
+    const handleDisconnect = () => {
+      setChatMembers(previous => previous.map(member => ({ ...member, online: false })));
+    };
+    socket.on("board-members", handleMembers);
+    socket.on("disconnect", handleDisconnect);
+    return () => {
+      socket.off("board-members", handleMembers);
+      socket.off("disconnect", handleDisconnect);
+    };
+  }, []);
 
   useEffect(() => {
     presence.onCommand((userId, command) => {
@@ -450,6 +485,8 @@ function Whiteboard() {
       id,
       name,
       (boardState) => {
+        setChatMessages(boardState.messages ?? []);
+        setChatMembers(boardState.users.map(user => ({ ...user, online: user.userId === boardState.userId })));
         initializeBoard({
           boardState,
           document,
@@ -479,6 +516,18 @@ function Whiteboard() {
       }
 
       if (isEditableEventTarget(event.target)) {
+        return;
+      }
+
+      if (event.key === "Escape" && chatOpen) {
+        setChatOpen(false);
+        return;
+      }
+
+      if (event.key === "Enter" && !event.repeat && !event.ctrlKey &&
+          !event.altKey && !event.metaKey &&
+          !(event.target as Element | null)?.closest?.("button, a, [role='button'], [role='tab']")) {
+        setChatOpen(previous => !previous);
         return;
       }
 
@@ -604,6 +653,7 @@ function Whiteboard() {
     interactionRef,
     objectSettings.continuousDraw,
     objectSettings.smoothing,
+    chatOpen,
   ]);
 
 
@@ -683,6 +733,27 @@ function Whiteboard() {
           !showShapeMenu
         }
       />
+      {lobbyState === "connected" && (
+        <ChatPanel
+          open={chatOpen}
+          onOpen={() => setChatOpen(true)}
+          onClose={() => setChatOpen(false)}
+          messages={chatMessages}
+          members={chatMembers}
+          currentUserId={getCurrentUser()?.userId}
+          onSend={text => new Promise<void>((resolve, reject) => {
+            if (!socket.connected) {
+              reject(new Error("Disconnected from the board"));
+              return;
+            }
+            socket.timeout(5000).emit("board-chat-send", { boardId, text },
+              (error: Error | null, response: { ok?: boolean }) => {
+                if (error || !response?.ok) reject(error ?? new Error("Message was not sent"));
+                else resolve();
+              });
+          })}
+        />
+      )}
       {selectedObjectId && (
         <ObjectInspector
           objects={document.objectsRef.current}

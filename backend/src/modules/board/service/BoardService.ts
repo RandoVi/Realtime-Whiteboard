@@ -9,6 +9,7 @@ import { BoardObjectDTO } from "../dto/BoardObjectDTO";
 import { validateObjectType } from "../../../lib/util/validateObjectType";
 import { validateObjectUpdate } from "../../../lib/util/validateObjectUpdate";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
+import { BoardChatMessage } from "../../../models/boardChatMessage";
 
 @Injectable()
 export class BoardService implements OnApplicationShutdown {
@@ -411,6 +412,12 @@ export class BoardService implements OnApplicationShutdown {
         }
 
         return board;
+    }
+
+    addChatMessage(boardId: string, message: BoardChatMessage): void {
+        const board = this.getBoardFromServer(boardId);
+        board.addMessage(message);
+        this.dirtyActivity.set(boardId, board.lastActivity);
     }
 
     hasBoardInServer(id: string) {

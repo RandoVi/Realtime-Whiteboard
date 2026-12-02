@@ -2,12 +2,20 @@ import { BoardUser } from "../models/boardUser";
 import { BoardObject } from "../modules/board/schemas/BoardObjectSchema";
 import { ObjectManager } from "./ObjectManager";
 import { UserManager } from "./UserManager";
+import { BoardChatMessage } from "../models/boardChatMessage";
 
 export class BoardManager {
 
     public users = new UserManager();
     public objects = new ObjectManager();
     public lastActivity: Date = new Date();
+    public readonly messages: BoardChatMessage[] = [];
+
+    addMessage(message: BoardChatMessage): void {
+        this.messages.push(message);
+        if (this.messages.length > 100) this.messages.shift();
+        this.lastActivity = new Date();
+    }
 
     constructor(
         public readonly id: string,

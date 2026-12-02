@@ -19,7 +19,8 @@
   padding: 10px 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #d9d9d9;
+  border: 2px solid;
+  border-color: var(--brand-navy) var(--brand-orange) var(--brand-orange) var(--brand-navy);
   color: #3a3a3a;
   font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace;
   font-size: 13px;

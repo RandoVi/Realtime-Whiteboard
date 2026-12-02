@@ -1,16 +1,16 @@
 import { appError, AppErrorCode } from "../lib/errors/app.exception";
 
 export enum UserColor {
-    GREEN = "green",
-    RED = "red",
-    BLUE = "blue",
-    YELLOW = "yellow",
-    PINK = "pink",
-    PURPLE = "purple",
-    ORANGE = "orange",
-    CYAN = "cyan",
-    BROWN = "brown",
-    BLACK = "black",
+    NAVY = "#1E3A5F",
+    ORANGE = "#F97316",
+    TEAL = "#0F766E",
+    VIOLET = "#7C3AED",
+    ROSE = "#BE185D",
+    SKY = "#0369A1",
+    GREEN = "#15803D",
+    BROWN = "#78350F",
+    GOLD = "#9A6700",
+    RED = "#B91C1C",
 }
 
 export class ColorManager {

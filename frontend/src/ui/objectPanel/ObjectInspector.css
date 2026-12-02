@@ -21,7 +21,8 @@
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 2px solid;
+  border-color: var(--brand-navy) var(--brand-orange) var(--brand-orange) var(--brand-navy);
   border-radius: 16px;
 
   box-shadow:

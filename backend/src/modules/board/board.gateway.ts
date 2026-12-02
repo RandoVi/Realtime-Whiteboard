@@ -15,6 +15,7 @@ import { WsConnectionLimitService } from "../../lib/rate-limit/ws-connection-lim
 //import { RateLimit } from "../../lib/rate-limit/rate-limit.decorator";
 import { appError, AppErrorCode } from "../../lib/errors/app.exception";
 import { GlobalWsExceptionFilter } from "../../lib/errors/GlobalWsSocketExceptionFilter";
+import { randomUUID } from "crypto";
 
 
 @WebSocketGateway({
@@ -57,7 +58,31 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         const userId = client.data.userId;
 
         this.connectionLimit.disconnect(userId);
+        if (client.data.boardId && this.boards.hasBoardInServer(client.data.boardId)) {
+            this.emitBoardMembers(client.data.boardId, client.id);
+        }
         this.logger.log(`DISCONNECTED - Client id: ${client.id} disconnected`);
+    }
+
+    private emitBoardMembers(boardId: string, excludeSocketId?: string) {
+        const board = this.boards.getBoardFromServer(boardId);
+        const onlineUserIds = new Set<string>();
+
+        for (const socketId of this.io.sockets.adapter.rooms.get(boardId) ?? []) {
+            if (socketId === excludeSocketId) continue;
+            const userId = this.io.sockets.sockets.get(socketId)?.data.boardUserId;
+            if (userId) onlineUserIds.add(userId);
+        }
+
+        this.io.to(boardId).emit("board-members", {
+            boardId,
+            members: board.users.getAll().map(user => ({
+                userId: user.userId,
+                username: user.username,
+                color: user.color,
+                online: onlineUserIds.has(user.userId),
+            })),
+        });
     }
     // @RateLimit({
     //     limit: 1,
@@ -80,9 +105,12 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
 
                 socket.join(board.id);
 
-                const dto = new BoardStateDTO(board.ownerId, board.id, board.ownerId, board.objects.getAll(), board.users.getAll());
+                const dto = new BoardStateDTO(board.ownerId, board.id, board.ownerId, board.objects.getAll(), board.users.getAll(), board.messages);
 
+                socket.data.boardId = board.id;
+                socket.data.boardUserId = board.ownerId;
                 socket.emit("board-state", dto);
+                this.emitBoardMembers(board.id);
                 this.logger.log(`Board created with id: ${board.id}`);
                 break;
             }
@@ -106,11 +134,14 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
 
                 const newUser = await this.boards.upsertUserInBoard(data.id, data.user.username);
 
-                const dto = new BoardStateDTO(newUser.userId, board.id, board.ownerId, board!.objects.getAll(), board.users.getAll());
+                const dto = new BoardStateDTO(newUser.userId, board.id, board.ownerId, board!.objects.getAll(), board.users.getAll(), board.messages);
 
                 socket.join(board!.id);
+                socket.data.boardId = board.id;
+                socket.data.boardUserId = newUser.userId;
                 socket.emit("board-state", dto);
                 socket.broadcast.to(board!.id).emit("user-joined-board", newUser)
+                this.emitBoardMembers(board.id);
                 this.logger.log(`User ${newUser!.username} joined board ${data.id}`);
                 break;
             }
@@ -130,10 +161,15 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                 await this.boards.deleteUserFromBoard(data.id, data.user.userId);
                 
                 socket.leave(board.id);
+                if (socket.data.boardId === board.id) {
+                    delete socket.data.boardId;
+                    delete socket.data.boardUserId;
+                }
                 socket.broadcast.to(board.id).emit("user-left-board", {
                     userId: data.user.userId,
                     username: data.user.username
                 })
+                this.emitBoardMembers(board.id);
                 this.logger.log("User" + data.user.username + " left  the board with id: " + data.id)
                 break;
             }
@@ -172,6 +208,42 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                 this.logger.log("HandleBoard default response, no commands given")
                 break;
         }
+    }
+
+    @SubscribeMessage("board-chat-send")
+    handleChatMessage(
+        @ConnectedSocket() socket: Socket,
+        @MessageBody() data: { boardId?: string; text?: string },
+    ) {
+        if (!data || typeof data.boardId !== "string" ||
+            data.boardId !== socket.data.boardId ||
+            !socket.rooms.has(data.boardId) ||
+            typeof data.text !== "string") {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Invalid board chat message" });
+        }
+
+        const text = data.text.trim();
+        if (!text || text.length > 1000) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Chat messages must be 1 to 1000 characters" });
+        }
+
+        const board = this.boards.getBoardFromServer(data.boardId);
+        const user = board.users.get(socket.data.boardUserId);
+        if (!user) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "User is not on this board" });
+        }
+
+        const message = {
+            id: randomUUID(),
+            userId: user.userId,
+            username: user.username,
+            color: user.color!,
+            text,
+            createdAt: new Date().toISOString(),
+        };
+        this.boards.addChatMessage(board.id, message);
+        this.io.to(board.id).emit("board-chat-message", message);
+        return { ok: true };
     }
     // @RateLimit({
     //     limit: 3,

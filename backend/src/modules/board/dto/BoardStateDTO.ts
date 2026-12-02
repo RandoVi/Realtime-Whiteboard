@@ -1,5 +1,6 @@
 import { BoardObjectDTO } from "./BoardObjectDTO";
 import { BoardUserDTO } from "./BoardUserDTO";
+import { BoardChatMessage } from "../../../models/boardChatMessage";
 
 export class BoardStateDTO {
       constructor(
@@ -8,6 +9,7 @@ export class BoardStateDTO {
     public readonly ownerId: string,
     public readonly objects: BoardObjectDTO[],
     public readonly users: BoardUserDTO[],
+    public readonly messages: BoardChatMessage[],
   ) {}
 
 }

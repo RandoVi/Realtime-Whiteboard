@@ -1,5 +1,18 @@
 Patches file has latest updates on the top.
 
+Update 12/02/26
+feat: add live board chat and refresh collaboration UI
+Status: Committed
+
+- Add room-scoped chat with server-validated messages, send acknowledgments, the latest 100 messages held in memory, and history for new joiners; messages are not saved to the database
+- Show each sender's assigned color in messages and the closed-chat preview; keep the composer focused after sending and close chat when Enter is pressed on an empty draft
+- Add a Chat heading popup listing online and offline board members, updated on join, leave, and disconnect
+- Make the closed chat compact with one latest-message preview and show chat tabs only when opened; AI chat remains a placeholder until it produces messages
+- Use the new navy and orange cursor logo in the lobby and chat, with a white circular browser icon and black connection line
+- Assign the logo's navy and orange to the first two users, followed by eight distinct board colors; reassign older stored color names when boards load
+- Apply navy top/left and orange bottom/right borders to floating panels and popups, and replace the chat panel's old purple accents with the new palette
+- Verify with a frontend build, 68 passing frontend tests, frontend lint (five existing hook dependency warnings), and backend type checking; the full backend build could not write to existing `backend/dist` files because of permissions
+
 Update 11/30/26
 feat(frontend): edit disconnected stroke lines and improve drawing controls
 Status: Committed

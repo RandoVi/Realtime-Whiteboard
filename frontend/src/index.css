@@ -21,6 +21,11 @@ html {
   hanging-punctuation: first last;
 }
 
+:root {
+  --brand-navy: #1E3A5F;
+  --brand-orange: #F97316;
+}
+
 body {
   min-height: 100vh;
     color: #111827;

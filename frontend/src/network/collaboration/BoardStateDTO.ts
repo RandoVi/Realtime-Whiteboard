@@ -1,5 +1,6 @@
 import type { BoardObject } from "@common/types";
 import type { BoardUser } from "../../types/BoardUser";
+import type { BoardChatMessage } from "../../types/BoardChatMessage";
 
 
 export type BoardStateDTO = {
@@ -8,4 +9,5 @@ export type BoardStateDTO = {
     ownerId: string;
     objects: BoardObject[];
     users: BoardUser[];
+    messages: BoardChatMessage[];
 };

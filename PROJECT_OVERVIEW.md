@@ -1,6 +1,6 @@
 # Project overview
 
-This is a collaborative canvas whiteboard. Users create or join a board by ID, draw and manipulate objects, and see other users' edits and temporary activity in real time. This document describes the current source tree (November 2026); start with the linked entry points when changing a feature. Generated `node_modules` and build output are excluded.
+This is a collaborative canvas whiteboard. Users create or join a board by ID, draw and manipulate objects, chat, and see other users' edits and temporary activity in real time. This document describes the current source tree (December 2026); start with the linked entry points when changing a feature. Generated `node_modules` and build output are excluded.
 
 ## At a glance
 
@@ -31,46 +31,54 @@ flowchart LR
     Peers --> Document
     Interaction --> Presence[Ephemeral presence]
     Presence --> Socket
+    Chat[Board chat] --> Socket
+    Gateway --> ChatPeers[Room chat subscribers]
 ```
 
-1. [BoardLobbyModal.tsx](./frontend/src/ui/lobby/BoardLobbyModal.tsx) collects a username and optionally a board ID. [SocketCollaboration.ts](./frontend/src/network/collaboration/SocketCollaboration.ts) sends `CREATE` or `JOIN`. The gateway returns `board-state`; [initializeBoard.ts](./frontend/src/whiteboard/initializeBoard.ts) loads objects/users, records the current user and clears local history.
+1. [BoardLobbyModal.tsx](./frontend/src/ui/lobby/BoardLobbyModal.tsx) collects a username and optionally a board ID. [SocketCollaboration.ts](./frontend/src/network/collaboration/SocketCollaboration.ts) sends `CREATE` or `JOIN`. The gateway returns `board-state` with objects, users and in-memory chat history; [initializeBoard.ts](./frontend/src/whiteboard/initializeBoard.ts) loads objects/users, records the current user and clears local history. [Whiteboard.tsx](./frontend/src/whiteboard/Whiteboard.tsx) loads the chat messages separately.
 2. [useWhiteboardInput.ts](./frontend/src/whiteboard/hooks/useWhiteboardInput.ts) connects pointer, wheel and keyboard events to [interaction/](./frontend/src/interaction/) handlers. The interaction state distinguishes drawing, moving, resizing, rotation, panning and selection. The [camera/](./frontend/src/camera/) converts screen and world coordinates.
 3. Permanent edits go through [createEditor.ts](./frontend/src/editor/createEditor.ts): apply an `EditorCommand` to [createDocument.ts](./frontend/src/document/createDocument.ts), record an inverse for local undo/redo where supported, request a render, then send the command. Incoming peer commands use the same editor with broadcasting and history recording disabled. Undo/redo tracks per-object versions to avoid undoing a change after a peer modifies that object. Reorder commands currently have no inverse.
 4. [board.gateway.ts](./backend/src/modules/board/board.gateway.ts) handles the socket event, calls [BoardService.ts](./backend/src/modules/board/service/BoardService.ts), and broadcasts the command to the board room excluding its sender. The service validates object creation/updates, mutates an in-memory [BoardManager.ts](./backend/src/managers/BoardManager.ts), and queues dirty changes. [BoardRepository.ts](./backend/src/modules/board/repository/BoardRepository.ts) periodically bulk-writes them to MongoDB.
 5. Temporary cursor, selection, drag/create preview and laser activity goes through [SocketPresence.ts](./frontend/src/network/presence/SocketPresence.ts) and `boardPresenceCommand`. The gateway relays it to peers without persisting it. [Whiteboard.tsx](./frontend/src/whiteboard/Whiteboard.tsx) keeps remote presence separately from the board document and renders it as an overlay.
+6. [ChatPanel.tsx](./frontend/src/ui/chat/ChatPanel.tsx) sends board messages through the same socket. The gateway validates the board room, sender and text, stores up to 100 messages on the live board, broadcasts them to the room including the sender, and acknowledges the send. Messages are not stored in MongoDB. The gateway also broadcasts `board-members` snapshots on create, join, leave and disconnect; the chat heading popup shows who is online or offline.
 
 ## Frontend map
 
 | Directory | Responsibility |
 | --- | --- |
-| [whiteboard/](./frontend/src/whiteboard/) | Composes the page, lobby, tools, editor, collaboration and presence; schedules canvas redraws with `requestAnimationFrame`. |
+| [whiteboard/](./frontend/src/whiteboard/) | Composes the page, lobby, tools, editor, collaboration, chat and presence; schedules canvas redraws with `requestAnimationFrame`. |
 | [document/](./frontend/src/document/) | Mutable refs for the local objects and board users; loads the initial snapshot. |
 | [editor/](./frontend/src/editor/) | Applies permanent object commands, selected-object actions and local history. |
 | [interaction/](./frontend/src/interaction/) | Tool state machine and mouse/keyboard operations, including drawing, panning, selection, moving, resizing, rotating and text editing. |
 | [objects/](./frontend/src/objects/) | Per-shape creation, geometry, hit tests, rendering, preview and property helpers. [objectHandlers.ts](./frontend/src/objects/registry/objectHandlers.ts) registers handlers by object type; [createObject.ts](./frontend/src/objects/createObject.ts) uses that same registry to create drawable objects. |
 | [rendering/](./frontend/src/rendering/) | Background/grid, objects, selection, remote cursors and laser cleanup. |
-| [network/](./frontend/src/network/) | One Socket.IO connection, board/current-user state, durable collaboration messages and ephemeral presence messages. |
-| [ui/](./frontend/src/ui/) | Lobby, toolbar, shape/drawing menus, object inspector, settings and remote cursor components. |
+| [network/](./frontend/src/network/) | One Socket.IO connection, board/current-user state, durable object collaboration, ephemeral presence and live chat events. |
+| [ui/](./frontend/src/ui/) | Lobby, toolbar, shape/drawing menus, object inspector, settings, remote cursors and [ChatPanel.tsx](./frontend/src/ui/chat/ChatPanel.tsx). |
 
 The available tools are pan, select, rectangle, circle, triangle, arrow, stroke, laser, textbox and text ([Tool.ts](./frontend/src/types/Tool.ts)). [Whiteboard.tsx](./frontend/src/whiteboard/Whiteboard.tsx) selects the rendering pipeline and keeps the canvas camera, local selection, remote presence and animation state. Shape-specific behavior belongs in the corresponding folder under [objects/](./frontend/src/objects/), with the registry connecting it to generic interaction code.
+
+The chat panel is compact when closed, showing only the latest message. Its Board Chat tab supports live messaging; the AI tab is currently a placeholder. The logo used in the lobby and chat is [logo.svg](./frontend/public/logo.svg); the browser tab uses [favicon-circle.svg](./frontend/public/favicon-circle.svg). Shared navy and orange UI colors are defined in [index.css](./frontend/src/index.css).
 
 ## Server map and storage
 
 [main.ts](./backend/src/main.ts) starts Nest on port **3000**, enables CORS for `http://localhost:5173`, and installs a global validation pipe. [app.module.ts](./backend/src/app.module.ts) loads configuration and connects Mongoose using `DATABASE_URL`; it imports [board.module.ts](./backend/src/modules/board/board.module.ts). That module wires the gateway, service, repository, board schema and websocket rate/connection limit services.
 
-The gateway is the active external API. [BoardController.ts](./backend/src/modules/board/controller/BoardController.ts) contains commented code; there is no active board HTTP controller. [chat.module.ts](./backend/src/modules/chat/chat.module.ts) is empty and is not imported by the app module; [chat.gateway.ts](./backend/src/modules/chat/chat.gateway.ts) is therefore outside the active board flow.
+The gateway is the active external API, including board chat in [board.gateway.ts](./backend/src/modules/board/board.gateway.ts). [BoardController.ts](./backend/src/modules/board/controller/BoardController.ts) contains commented code; there is no active board HTTP controller. [chat.module.ts](./backend/src/modules/chat/chat.module.ts) is empty and is not imported by the app module; [chat.gateway.ts](./backend/src/modules/chat/chat.gateway.ts) is therefore outside the active board flow.
 
-[BoardService.ts](./backend/src/modules/board/service/BoardService.ts) owns a map of live boards. Each [BoardManager.ts](./backend/src/managers/BoardManager.ts) contains an ordered object map, a user map and `lastActivity`. [ObjectManager.ts](./backend/src/managers/ObjectManager.ts) preserves object stacking order through map insertion order; moving an object to the front deletes and reinserts it. [UserManager.ts](./backend/src/managers/UserManager.ts) assigns users display colors.
+[BoardService.ts](./backend/src/modules/board/service/BoardService.ts) owns a map of live boards. Each [BoardManager.ts](./backend/src/managers/BoardManager.ts) contains an ordered object map, a user map, up to 100 chat messages and `lastActivity`. [ObjectManager.ts](./backend/src/managers/ObjectManager.ts) preserves object stacking order through map insertion order; moving an object to the front deletes and reinserts it. [UserManager.ts](./backend/src/managers/UserManager.ts) assigns users colors from [ColorManager.ts](./backend/src/managers/ColorManager.ts), starting with the logo's navy and orange. On loading an older board, it reassigns legacy named colors to available palette colors.
 
-MongoDB stores one [BoardSchema.ts](./backend/src/modules/board/schemas/BoardSchema.ts) document per board: custom `id`, `ownerId`, embedded `objects` and `users`, `version`, and `lastActivity`. The service first reads a board from memory, then falls back to MongoDB. It flushes dirty object/user/activity changes every 15 seconds and on application shutdown, removes idle empty boards from memory, and deletes expired boards from MongoDB based on `lastActivity`. [shapeValidators.ts](./backend/src/lib/util/shapeValidators.ts) dispatches creation and update validation to the individual validators in [validators/](./backend/src/lib/util/validators/). Laser is excluded from persistent validation because it travels as presence. The [BoardObjectSchema.ts](./backend/src/modules/board/schemas/BoardObjectSchema.ts) lists supported object fields, while the board schema stores objects as mixed embedded values.
+MongoDB stores one [BoardSchema.ts](./backend/src/modules/board/schemas/BoardSchema.ts) document per board: custom `id`, `ownerId`, embedded `objects` and `users`, `version`, and `lastActivity`. Chat messages stay only in the live board's memory and disappear when that board is unloaded or the server restarts; sending chat still updates the board's persisted `lastActivity`. The service first reads a board from memory, then falls back to MongoDB. It flushes dirty object/user/activity changes every 15 seconds and on application shutdown, removes idle empty boards from memory, and deletes expired boards from MongoDB based on `lastActivity`. [shapeValidators.ts](./backend/src/lib/util/shapeValidators.ts) dispatches creation and update validation to the individual validators in [validators/](./backend/src/lib/util/validators/). Laser is excluded from persistent validation because it travels as presence. The [BoardObjectSchema.ts](./backend/src/modules/board/schemas/BoardObjectSchema.ts) lists supported object fields, while the board schema stores objects as mixed embedded values.
 
 ## Socket contract
 
 | Client event | Server action | Response/relay |
 | --- | --- | --- |
-| `boardCommand` | `CREATE`, `JOIN`, `LEAVE`, `GET`, `DELETE` board operations | `board-state` snapshot for create/join; `user-joined-board`, `user-left-board`, `get-board-response` where applicable |
+| `boardCommand` | `CREATE`, `JOIN`, `LEAVE`, `GET`, `DELETE` board operations | `board-state` snapshot for create/join includes in-memory messages; `user-joined-board`, `user-left-board`, `get-board-response` where applicable |
 | `boardObjectCommand` | Create, update, delete or bring object(s) to front | Same event broadcast to other sockets in board room after server processing |
 | `boardPresenceCommand` | Relay a temporary command to board peers | Same event broadcast to other sockets in board room; no database write |
+| `board-chat-send` | Validate room membership and a nonempty message of at most 1,000 characters; append it to in-memory board history | `board-chat-message` to every socket in the room, including sender, plus `{ ok: true }` acknowledgment |
+
+The server also emits `board-members` with the board ID and each member's name, color and online status after create/join/leave/disconnect. The online set comes from sockets currently in the board room. Disconnected users remain in the board user list and appear offline.
 
 See [BoardCommandDTO.ts](./backend/src/modules/board/dto/BoardCommandDTO.ts), [EditorCommand.ts](./common/src/commands/EditorCommand.ts), [PresenceCommand.ts](./common/src/commands/PresenceCommand.ts) and [BoardStateDTO.ts](./frontend/src/network/collaboration/BoardStateDTO.ts) for payload shapes. The shared [BoardObject](./common/src/types/Object.ts) union covers rectangle, circle, triangle, arrow, stroke, laser, textbox and canvas text. [GlobalWsSocketExceptionFilter.ts](./backend/src/lib/errors/GlobalWsSocketExceptionFilter.ts) formats application websocket errors.
 
@@ -78,7 +86,7 @@ See [BoardCommandDTO.ts](./backend/src/modules/board/dto/BoardCommandDTO.ts), [E
 
 The [README.MD](./README.MD) has step-by-step local and Docker instructions. In short, local development uses a MongoDB server on port 27017, the root npm workspaces for backend/common, and a separate frontend npm install. Override `DATABASE_URL` with a localhost MongoDB URL when running the backend directly: the checked-in [backend/.env](./backend/.env) uses the Docker hostname `mongo`. The Compose stack starts all three services and sets `DATABASE_URL` to `mongodb://mongo:27017/realtime-whiteboard` in [docker-compose.yml](./docker-compose.yml). The client connects to `http://localhost:3000` ([SocketClient.ts](./frontend/src/network/SocketClient.ts)); the frontend serves port 5173. The client URL and server CORS origin are currently hard-coded to localhost.
 
-Build and lint commands are listed in the README. There is no configured root test script. The only checked-in test source is [chat.gateway.spec.ts](./backend/src/modules/chat/chat.gateway.spec.ts).
+Build and lint commands are listed in the README. There is no configured root test script. The frontend has a Vitest suite (`npm test` from `frontend/`); the backend has an inactive [chat.gateway.spec.ts](./backend/src/modules/chat/chat.gateway.spec.ts) stub.
 
 ## Useful starting points for changes
 
@@ -86,6 +94,7 @@ Build and lint commands are listed in the README. There is no configured root te
 - **Change an existing shape:** edit only the layers the change affects. A drawing change may stay in its frontend renderer. A data-field change also requires the shared type and server DTO/validators, and may need a decision about existing persisted boards.
 - **Change an edit command:** start with [EditorCommand.ts](./common/src/commands/EditorCommand.ts), [createEditor.ts](./frontend/src/editor/createEditor.ts), and [board.gateway.ts](./backend/src/modules/board/board.gateway.ts); review persistence in [BoardService.ts](./backend/src/modules/board/service/BoardService.ts) and [BoardRepository.ts](./backend/src/modules/board/repository/BoardRepository.ts).
 - **Change transient collaboration:** start with [PresenceCommand.ts](./common/src/commands/PresenceCommand.ts), [SocketPresence.ts](./frontend/src/network/presence/SocketPresence.ts), [Whiteboard.tsx](./frontend/src/whiteboard/Whiteboard.tsx) and the gateway.
+- **Change board chat or member status:** start with [ChatPanel.tsx](./frontend/src/ui/chat/ChatPanel.tsx), [Whiteboard.tsx](./frontend/src/whiteboard/Whiteboard.tsx), [board.gateway.ts](./backend/src/modules/board/board.gateway.ts) and [BoardManager.ts](./backend/src/managers/BoardManager.ts). Chat history currently has no database schema or repository path.
 - **Change input or canvas behavior:** start with [useWhiteboardInput.ts](./frontend/src/whiteboard/hooks/useWhiteboardInput.ts), [interaction/](./frontend/src/interaction/), [camera/](./frontend/src/camera/) and [rendering/](./frontend/src/rendering/).
 
 The root [README.MD](./README.MD) provides setup steps and a brief product summary. The older [frontend/project-architecture.md](./frontend/project-architecture.md) contains paths that no longer match the current frontend tree; use this overview and the linked source for current navigation.

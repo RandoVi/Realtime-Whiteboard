@@ -6,8 +6,11 @@ export class UserManager {
 
     private readonly users = new Map<string, BoardUser>();
 
-    private readonly colors = new ColorManager([UserColor.RED, UserColor.GREEN, UserColor.BLUE, UserColor.BROWN, UserColor.CYAN,
-        UserColor.ORANGE, UserColor.PINK, UserColor.PURPLE, UserColor.BLACK,  UserColor.YELLOW]);
+    private readonly colors = new ColorManager([
+        UserColor.NAVY, UserColor.ORANGE, UserColor.TEAL, UserColor.VIOLET,
+        UserColor.ROSE, UserColor.SKY, UserColor.GREEN, UserColor.BROWN,
+        UserColor.GOLD, UserColor.RED,
+    ]);
     
     add(user: BoardUser) {
         const color = this.colors.takeColor();
@@ -15,7 +18,7 @@ export class UserManager {
             user.color = color;
             this.users.set(user.userId, user);
         } else {
-            user.color = UserColor.RED;
+            user.color = UserColor.NAVY;
         }
     }
 
@@ -83,6 +86,8 @@ export class UserManager {
         const manager = new UserManager();
 
         for (const user of users) {
+            const preferred = manager.colors.getAvailable().find(color => color === user.color);
+            user.color = manager.colors.takeColor(preferred)!;
             manager.users.set(user.userId, user);
         }
 

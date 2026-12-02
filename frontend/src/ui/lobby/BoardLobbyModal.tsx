@@ -45,6 +45,15 @@ export type LobbyState =
     | "joining"
     | "connected";
 
+function LobbyHeading({ title }: { title: string }) {
+    return (
+        <div className="board-lobby-brand">
+            <img src="/logo.svg" alt="" width="80" height="60" />
+            <h2>{title}</h2>
+        </div>
+    );
+}
+
 export function BoardLobbyModal({
     state,
     boardId,
@@ -85,7 +94,7 @@ export function BoardLobbyModal({
             <div className="board-lobby-overlay">
                 <div className="board-lobby">
 
-                    <h2>Collaborative Whiteboard</h2>
+                    <LobbyHeading title="Collaborative Whiteboard" />
 
                     <div className="lobby-field">
                         <label htmlFor="username">
@@ -183,7 +192,7 @@ export function BoardLobbyModal({
         return (
             <div className="board-lobby-overlay">
                 <div className="board-lobby">
-                    <h2>Creating Board</h2>
+                    <LobbyHeading title="Creating Board" />
 
                     <p>Waiting for server response...</p>
                 </div>
@@ -195,7 +204,7 @@ export function BoardLobbyModal({
         return (
             <div className="board-lobby-overlay">
                 <div className="board-lobby">
-                    <h2>Joining Board</h2>
+                    <LobbyHeading title="Joining Board" />
 
                     <p>Waiting for server response...</p>
                 </div>
@@ -208,7 +217,7 @@ export function BoardLobbyModal({
             <div className="board-lobby-overlay">
                 <div className="board-lobby">
 
-                    <h2>Board Created</h2>
+                    <LobbyHeading title="Board Created" />
 
                     <p className="board-created-message">
                         Share this Board ID with your collaborators.
