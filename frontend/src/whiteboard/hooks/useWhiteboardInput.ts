@@ -141,6 +141,12 @@ export function useWhiteboardInput({
     };
 
     const handleWheel = (event: WheelEvent) => {
+      // The listener is on the page to include the floating text editor. UI panels
+      // share that parent, but their wheel events must keep their native scrolling.
+      if (event.target !== canvas &&
+        !(event.target instanceof Node && textEditorRef.current?.element.contains(event.target))) {
+        return;
+      }
       const interaction = interactionRef.current;
 
       if (

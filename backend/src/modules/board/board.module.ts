@@ -7,6 +7,7 @@ import { Board, BoardSchema } from './schemas/BoardSchema';
 import { RateLimiterService } from '../../lib/rate-limit/rate-limit.service';
 import { WsConnectionLimitService } from '../../lib/rate-limit/ws-connection-limit-service';
 import { WsRateLimitGuard } from '../../lib/rate-limit/ws-rate-limit.guard';
+import { AiBoardService } from './service/AiBoardService';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { WsRateLimitGuard } from '../../lib/rate-limit/ws-rate-limit.guard';
   providers: [
     BoardGateway,
     BoardService,
+    AiBoardService,
     BoardRepository,
     RateLimiterService,
     WsRateLimitGuard,

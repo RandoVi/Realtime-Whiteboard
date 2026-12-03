@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { createPortal } from "react-dom";
 import type { BoardChatMessage } from "../../types/BoardChatMessage";
 import type { BoardMember } from "../../types/BoardMember";
+import type { AiProposal } from "../../ai/proposal";
 import "./ChatPanel.css";
 
 type ChatTab = "board" | "ai";
@@ -12,17 +13,24 @@ type Props = {
   onOpen: () => void;
   onClose: () => void;
   messages: BoardChatMessage[];
-  latestAiMessage?: { text: string; createdAt: string };
+  aiMessages: { id: string; role: "user" | "assistant"; text: string; createdAt: string }[];
+  proposal: AiProposal | null;
+  aiBusy: boolean;
+  aiError: string;
+  onAiPrompt: (instruction: string) => Promise<boolean>;
+  onAcceptProposal: () => void;
+  onRejectProposal: () => void;
   members: BoardMember[];
   currentUserId?: string;
   onSend: (text: string) => Promise<void>;
 };
 
-export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, members, currentUserId, onSend }: Props) {
+export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposal, aiBusy, aiError, onAiPrompt, onAcceptProposal, onRejectProposal, members, currentUserId, onSend }: Props) {
   const [tab, setTab] = useState<ChatTab>("board");
-  const [aiMode, setAiMode] = useState<AiMode>("ask");
+  const [aiMode, setAiMode] = useState<AiMode>("build");
   const [size, setSize] = useState({ width: 340, height: 400 });
   const [draft, setDraft] = useState("");
+  const [aiDraft, setAiDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [showMembers, setShowMembers] = useState(false);
@@ -106,10 +114,21 @@ export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, me
   const sortedMembers = [...members].sort((a, b) => Number(b.online) - Number(a.online));
   const onlineCount = members.filter(member => member.online).length;
   const latestBoardMessage = messages.at(-1);
+  const latestAiMessage = aiMessages.at(-1);
   const latestIsAi = latestAiMessage && (!latestBoardMessage ||
     Date.parse(latestAiMessage.createdAt) > Date.parse(latestBoardMessage.createdAt));
   const latestTab: ChatTab = latestIsAi ? "ai" : "board";
   const latestText = latestIsAi ? latestAiMessage.text : latestBoardMessage?.text;
+
+  const sendAiPrompt = async () => {
+    const instruction = aiDraft.trim();
+    if (!instruction || aiBusy || proposal) return;
+    try {
+      if (await onAiPrompt(instruction)) setAiDraft("");
+    } finally {
+      inputRef.current?.focus();
+    }
+  };
 
   return (
     <aside ref={panelRef} className={`chat-panel${open ? " chat-panel-open" : ""}`} aria-label="Chat" style={panelStyle}>
@@ -204,11 +223,20 @@ export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, me
                 <p>Messages from this board will appear here.</p>
               </div>
             )
+          ) : aiMode === "build" && aiMessages.length ? (
+            <div className="chat-panel-messages" role="log" aria-label="AI Build messages">
+              {aiMessages.map(message => (
+                <div className={`chat-panel-ai-message${message.role === "user" ? " chat-panel-ai-message-own" : ""}`} key={message.id}>
+                  <strong>{message.role === "user" ? "You" : "AI"}</strong>
+                  <span>{message.text}</span>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="chat-panel-empty">
               <span className="chat-panel-empty-icon" aria-hidden="true">✦</span>
-              <strong>AI conversation</strong>
-              <p>Ask questions or build on this board in one conversation.</p>
+              <strong>{aiMode === "build" ? "Build on the board" : "Ask AI"}</strong>
+              <p>{aiMode === "build" ? "Describe what to add or change. You'll preview it before applying." : "Ask mode is coming later."}</p>
             </div>
           )}
           {tab === "ai" && (
@@ -227,14 +255,14 @@ export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, me
                   className={`chat-panel-mode${aiMode === "build" ? " chat-panel-mode-active" : ""}`}
                   type="button"
                   aria-pressed={aiMode === "build"}
-                  title="Work with the board JSON"
+                  title="Preview changes to the board"
                   onClick={() => setAiMode("build")}
                 >
                   Build
                 </button>
               </div>
               <span className="chat-panel-mode-description">
-                {aiMode === "ask" ? "Conversation only" : "Board JSON access"}
+                {aiMode === "ask" ? "Conversation only" : "Preview edits before applying"}
               </span>
             </div>
           )}
@@ -261,6 +289,33 @@ export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, me
               </form>
             </>
           )}
+          {tab === "ai" && aiMode === "build" && (
+            <>
+              {aiError && <p className="chat-panel-error" role="alert">{aiError}</p>}
+              {proposal && <div className="chat-panel-ai-proposal">
+                <strong>Preview ready</strong>
+                <span>{proposal.summary}</span>
+                <small>{proposal.commands.length} board change{proposal.commands.length === 1 ? "" : "s"}</small>
+                <div className="chat-panel-ai-actions">
+                  <button type="button" onClick={onRejectProposal}>Reject</button>
+                  <button type="button" onClick={onAcceptProposal}>Accept</button>
+                </div>
+              </div>}
+              <form className="chat-panel-composer" onSubmit={event => { event.preventDefault(); void sendAiPrompt(); }}>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  aria-label="Tell AI what to build"
+                  placeholder={proposal ? "Accept or reject this preview..." : "Describe what to build..."}
+                  maxLength={2000}
+                  value={aiDraft}
+                  disabled={aiBusy || !!proposal}
+                  onChange={event => setAiDraft(event.target.value)}
+                />
+                <button className="chat-panel-send" type="submit" aria-label="Generate preview" disabled={!aiDraft.trim() || aiBusy || !!proposal}>{aiBusy ? "…" : "↑"}</button>
+              </form>
+            </>
+          )}
         </div>
       ) : (
         latestText && <button
@@ -270,7 +325,7 @@ export function ChatPanel({ open, onOpen, onClose, messages, latestAiMessage, me
           onClick={() => { setTab(latestTab); onOpen(); }}
         >
           <strong>{latestIsAi ? "AI" : "Board"}</strong>
-          <span>{latestIsAi ? latestText : `${latestBoardMessage?.username}: ${latestText}`}</span>
+          <span>{latestIsAi ? `${latestAiMessage.role === "user" ? "You" : "AI"}: ${latestText}` : `${latestBoardMessage?.username}: ${latestText}`}</span>
         </button>
       )}
     </aside>

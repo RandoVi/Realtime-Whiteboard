@@ -16,6 +16,9 @@ import { WsConnectionLimitService } from "../../lib/rate-limit/ws-connection-lim
 import { appError, AppErrorCode } from "../../lib/errors/app.exception";
 import { GlobalWsExceptionFilter } from "../../lib/errors/GlobalWsSocketExceptionFilter";
 import { randomUUID } from "crypto";
+import { AiBoardService, type AiViewport } from "./service/AiBoardService";
+import { describeAiFailure } from "./service/describeAiFailure";
+import type { BoardObject as SharedBoardObject } from "@whiteboard/common";
 
 
 @WebSocketGateway({
@@ -32,9 +35,11 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     constructor(
         private readonly boards: BoardService,
         private readonly connectionLimit: WsConnectionLimitService,
+        private readonly ai: AiBoardService,
     ) {}
 
     private readonly logger = new Logger(BoardGateway.name);
+    private readonly aiRequests = new Map<string, number[]>();
 
     @WebSocketServer()
     io!: Server;
@@ -58,6 +63,7 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         const userId = client.data.userId;
 
         this.connectionLimit.disconnect(userId);
+        this.aiRequests.delete(client.id);
         if (client.data.boardId && this.boards.hasBoardInServer(client.data.boardId)) {
             this.emitBoardMembers(client.data.boardId, client.id);
         }
@@ -245,6 +251,67 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         this.io.to(board.id).emit("board-chat-message", message);
         return { ok: true };
     }
+
+    @SubscribeMessage("board-ai-propose")
+    async handleAiProposal(
+        @ConnectedSocket() socket: Socket,
+        @MessageBody() data: { boardId?: string; instruction?: string; selectedIds?: string[]; viewport?: AiViewport },
+    ) {
+        const requestId = randomUUID().slice(0, 12);
+        try {
+        if (!data || typeof data.boardId !== "string" ||
+            data.boardId !== socket.data.boardId || !socket.rooms.has(data.boardId)) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Not connected to this board" });
+        }
+        const instruction = data.instruction?.trim();
+        if (typeof instruction !== "string" || instruction.length < 1 || instruction.length > 2000 ||
+            !Array.isArray(data.selectedIds) || data.selectedIds.length > 20 ||
+            data.selectedIds.some(id => typeof id !== "string") ||
+            !data.viewport || ![data.viewport.x, data.viewport.y, data.viewport.width, data.viewport.height]
+                .every(value => typeof value === "number" && Number.isFinite(value)) ||
+            data.viewport.width <= 0 || data.viewport.height <= 0 ||
+            data.viewport.width > 100_000 || data.viewport.height > 100_000) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Invalid AI proposal request" });
+        }
+        const board = this.boards.getBoardFromServer(data.boardId);
+        if (!board.users.has(socket.data.boardUserId)) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "User is not on this board" });
+        }
+        const selectedIds = [...new Set(data.selectedIds)];
+        const selected = selectedIds.map(id => board.objects.get(id));
+        if (selected.some(object => !object)) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Selected object no longer exists" });
+        }
+        const now = Date.now();
+        const recent = (this.aiRequests.get(socket.id) ?? []).filter(time => now - time < 60_000);
+        if (recent.length >= 5) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Please wait before requesting another AI preview" });
+        }
+        this.aiRequests.set(socket.id, [...recent, now]);
+        return await this.ai.propose(instruction, selected as SharedBoardObject[], data.viewport,
+            board.objects.getAll() as SharedBoardObject[]);
+        } catch (error) {
+            const failure = describeAiFailure(error);
+            const entry = JSON.stringify({
+                event: "board-ai-propose",
+                requestId,
+                code: failure.code,
+                message: failure.message,
+                explanation: failure.explanation,
+                model: process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
+                instructionLength: typeof data?.instruction === "string" ? data.instruction.length : undefined,
+                selectedCount: Array.isArray(data?.selectedIds) ? data.selectedIds.length : undefined,
+                ...(failure.code === "UNEXPECTED" && error instanceof Error ? {
+                    errorType: error.name,
+                    stackFrames: error.stack?.split("\n").slice(1, 6).map(frame => frame.trim()),
+                } : {}),
+                ...failure.diagnostics,
+            });
+            if (failure.level === "error") this.logger.error(entry);
+            else this.logger.warn(entry);
+            return { error: failure.message, requestId };
+        }
+    }
     // @RateLimit({
     //     limit: 3,
     //     windowMs: 1_000,
@@ -262,7 +329,8 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                     data.command.boardObject
                 );
 
-                const board = await this.boards.createObjectInBoard(data.boardId, dto);
+                const board = await this.boards.createObjectInBoard(data.boardId, dto,
+                    data.command.beforeObjectId);
 
                 socket.broadcast.to(board!.id).emit("boardObjectCommand", data);
                 break

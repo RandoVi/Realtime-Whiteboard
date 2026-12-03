@@ -5,8 +5,8 @@ export type HistoryEntry = {
   userId: string;
   timestamp: number;
 
-  command: EditorCommand;
-  inverseCommand: EditorCommand;
+  commands: EditorCommand[];
+  inverseCommands: EditorCommand[];
 
   beforeVersions: Record<string, number>;
   afterVersions: Record<string, number>;

@@ -6,7 +6,7 @@ export class ObjectManager {
 
     private readonly objects = new Map<string, BoardObject>();
     
-    create(boardObject: BoardObject): BoardObject | null {
+    create(boardObject: BoardObject, beforeObjectId?: string): BoardObject | null {
         if (!boardObject.id) {
             throw appError(AppErrorCode.NO_DATA, {
                 details: "No board Object id provided",
@@ -22,7 +22,18 @@ export class ObjectManager {
             })
         }
 
-        this.objects.set(boardObject.id, boardObject);
+        if (beforeObjectId && !this.objects.has(beforeObjectId)) {
+            throw appError(AppErrorCode.NOT_FOUND, { details: "Cannot place object behind a missing object" });
+        }
+        if (beforeObjectId) {
+            const ordered = [...this.objects.entries()];
+            const index = ordered.findIndex(([id]) => id === beforeObjectId);
+            ordered.splice(index, 0, [boardObject.id, boardObject]);
+            this.objects.clear();
+            for (const [id, object] of ordered) this.objects.set(id, object);
+        } else {
+            this.objects.set(boardObject.id, boardObject);
+        }
         return boardObject;
     }
 

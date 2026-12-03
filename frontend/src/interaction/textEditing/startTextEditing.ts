@@ -86,6 +86,7 @@ export function startTextEditing({
      */
 
     textEditorRef.current = {
+        element: editorElement,
         update: updateEditorPosition,
     };
 

@@ -1,5 +1,20 @@
 Patches file has latest updates on the top.
 
+Update 12/03/26
+feat: add AI Build previews and improve board placement
+Status: Uncommitted
+
+- Add Gemini-backed AI Build in chat: send an instruction, viewport, and selected objects to the backend; validate model operations and show a local preview before Accept or Reject
+- Apply accepted proposals as one undoable editor batch; keep AI conversation in the browser and persist accepted board objects through the normal collaboration flow
+- Create labeled shapes and cards with separate text, calculate connectors from placed endpoints, fit diagrams into visible space, and keep illustration parts together when fitting a drawing
+- Anchor circles and other supported background shapes to selected content; insert them behind their targets consistently in preview, peer updates, undo/redo, and MongoDB order
+- Use short pencil-style stroke arrows for travel plans, and add the seven-day Europe itinerary prompt as a route geometry regression test
+- Limit request size and frequency, reject unsupported model output, and log AI failures with a request reference and likely cause without logging prompts or API keys
+- Rebuild and watch shared types in the Docker backend development command so changes to editor commands reach the running backend
+- Fix chat scrolling by limiting board wheel zoom to the canvas and active text editor
+- Add [AI_OVERVIEW.md](./AI_OVERVIEW.md) and update the README and project overview with the current AI flow and limitations
+- Verify with the frontend build and tests, backend type checking, and focused AI and persistence tests
+
 Update 12/02/26
 feat: add live board chat and refresh collaboration UI
 Status: Committed

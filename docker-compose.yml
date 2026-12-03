@@ -5,6 +5,8 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: mongodb://mongo:27017/realtime-whiteboard
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
       CHOKIDAR_USEPOLLING: "true"
     container_name: whiteboard-api
 
@@ -18,7 +20,7 @@ services:
       - /app/common/dist
       - /app/backend/dist
 
-    command: sh -c "npm run build --workspace=@whiteboard/common && npm run start-dev --workspace=backend"
+    command: sh -c "npm run build --workspace=@whiteboard/common && (npm run build --workspace=@whiteboard/common -- --watch & npm run start-dev --workspace=backend)"
 
   frontend:
     image: node:22-alpine

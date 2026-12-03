@@ -11,6 +11,7 @@ import type { RemotePresence } from "../network/presence/RemotePresence";
 import type { Tool } from "../types/Tool";
 
 export type TextEditorRef = {
+    element: HTMLElement;
     update: () => void;
 };
 

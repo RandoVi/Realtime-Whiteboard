@@ -2,7 +2,7 @@ import { BoardUser } from "../../models/boardUser";
 import { BoardObject } from "../../modules/board/schemas/BoardObjectSchema";
 
 export type ObjectChange =
-    | { type: 'create'; boardId: string; object: BoardObject; }
+    | { type: 'create'; boardId: string; object: BoardObject; position?: number; }
     | { type: 'update'; boardId: string; object: BoardObject; }
     | { type: 'delete'; boardId: string; objectId: string; }
     | { type: 'reorder'; boardId: string; objectId: string; };

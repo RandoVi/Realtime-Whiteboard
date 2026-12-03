@@ -13,6 +13,8 @@ export interface Editor {
     options?: ExecuteOptions
   ): void;
 
+  executeBatch(commands: EditorCommand[]): void;
+
   getSelectedObject(): BoardObject | undefined;
   bindProperty(
     property: string

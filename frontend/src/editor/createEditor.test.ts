@@ -150,4 +150,75 @@ describe("createEditor history", () => {
     });
     expect(send).toHaveBeenCalledTimes(1); // The peer edit is not rebroadcast.
   });
+
+  it("undoes and redoes a multi-object batch as one history entry", () => {
+    const { document, editor, send } = setup();
+    const created = { ...rectangle, id: "rectangle-2", x: 150 };
+
+    editor.executeBatch([
+      { type: "updateBoardObject", boardObjectId: rectangle.id, updates: { x: 25 } },
+      { type: "createBoardObject", boardObject: created },
+    ]);
+
+    expect(document.objectsRef.current).toEqual([{ ...rectangle, x: 25 }, created]);
+    editor.undo();
+    expect(document.objectsRef.current).toEqual([rectangle]);
+    expect(editor.canUndo()).toBe(false);
+    editor.redo();
+    expect(document.objectsRef.current).toEqual([{ ...rectangle, x: 25 }, created]);
+    expect(send).toHaveBeenCalledTimes(6);
+  });
+
+  it("keeps an inserted background behind its target through undo and redo", () => {
+    const { document, editor } = setup();
+    const background = { ...rectangle, id: "background", x: -10, y: -10 };
+
+    editor.executeBatch([{
+      type: "createBoardObject", boardObject: background, beforeObjectId: rectangle.id,
+    }]);
+    expect(document.objectsRef.current.map(object => object.id)).toEqual(["background", rectangle.id]);
+    editor.undo();
+    expect(document.objectsRef.current.map(object => object.id)).toEqual([rectangle.id]);
+    editor.redo();
+    expect(document.objectsRef.current.map(object => object.id)).toEqual(["background", rectangle.id]);
+  });
+
+  it("rejects a missing background anchor before changing the board", () => {
+    const { document, editor, send } = setup();
+    expect(() => editor.executeBatch([{
+      type: "createBoardObject", boardObject: { ...rectangle, id: "background" },
+      beforeObjectId: "missing",
+    }])).toThrow("does not exist");
+    expect(document.objectsRef.current).toEqual([rectangle]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid batch before applying any edits", () => {
+    const { document, editor, send } = setup();
+
+    expect(() => editor.executeBatch([
+      { type: "updateBoardObject", boardObjectId: rectangle.id, updates: { x: 25 } },
+      { type: "updateBoardObject", boardObjectId: "missing", updates: { x: 50 } },
+    ])).toThrow("does not exist");
+
+    expect(document.objectsRef.current).toEqual([rectangle]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not undo a batch after a peer changes a touched object", () => {
+    const { document, editor } = setup();
+    editor.executeBatch([
+      { type: "updateBoardObject", boardObjectId: rectangle.id, updates: { x: 25 } },
+      { type: "createBoardObject", boardObject: { ...rectangle, id: "new", x: 150 } },
+    ]);
+    editor.execute(
+      { type: "updateBoardObject", boardObjectId: rectangle.id, updates: { x: 80 } },
+      { broadcast: false, recordHistory: false },
+    );
+
+    expect(editor.canUndo()).toBe(false);
+    editor.undo();
+    expect(document.objectsRef.current).toHaveLength(2);
+    expect(document.objectsRef.current[0]).toMatchObject({ x: 80 });
+  });
 });

@@ -22,7 +22,7 @@ export function applyEditorCommand({
 }: Args): void {
   switch (command.type) {
     case "createBoardObject":
-      insertObject({ objects, object: command.boardObject });
+      insertObject({ objects, object: command.boardObject, beforeObjectId: command.beforeObjectId });
       break;
 
     case "updateBoardObject":

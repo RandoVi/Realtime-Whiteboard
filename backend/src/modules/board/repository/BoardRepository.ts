@@ -50,7 +50,8 @@ import { ObjectChange, UserChange } from '../../../lib/types/BoardChanges';
                     },
                     update: {
                         $push: {
-                            objects: change.object,
+                            objects: change.position === undefined ? change.object
+                                : { $each: [change.object], $position: change.position },
                         },
                         $inc: {
                             version: 1,

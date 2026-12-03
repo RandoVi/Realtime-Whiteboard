@@ -183,7 +183,7 @@ export class BoardService implements OnApplicationShutdown {
         return true;
     }
 
-    async createObjectInBoard(boardId: string, objectData: BoardObjectDTO) {
+    async createObjectInBoard(boardId: string, objectData: BoardObjectDTO, beforeObjectId?: string) {
         if (!boardId || !objectData) {
             throw appError(AppErrorCode.NO_DATA, {
                 details: "No data provided for creating object",
@@ -219,7 +219,10 @@ export class BoardService implements OnApplicationShutdown {
         }
         const verifiedObject = validateObjectType(objectData);
 
-        board.addObject(verifiedObject);
+        const position = beforeObjectId
+            ? board.objects.getAll().findIndex(object => object.id === beforeObjectId)
+            : undefined;
+        board.addObject(verifiedObject, beforeObjectId);
 
         const key = this.objectChangeKey(board.id, objectData.id, 'create');
 
@@ -227,6 +230,7 @@ export class BoardService implements OnApplicationShutdown {
             type: 'create',
             boardId: board.id,
             object: verifiedObject,
+            ...(position !== undefined && { position }),
         });
 
         this.dirtyActivity.set(

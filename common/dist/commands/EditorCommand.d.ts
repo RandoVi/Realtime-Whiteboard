@@ -2,6 +2,7 @@ import type { BoardObject } from "../types/Object";
 export type CreateObjectCommand = {
     type: "createBoardObject";
     boardObject: BoardObject;
+    beforeObjectId?: string;
 };
 export type UpdateObjectCommand = {
     type: "updateBoardObject";

@@ -23,8 +23,8 @@ export class BoardManager {
     ) {}
     /// OBJECTS
 
-    addObject(object:BoardObject): void {
-        this.objects.create(object);
+    addObject(object:BoardObject, beforeObjectId?: string): void {
+        this.objects.create(object, beforeObjectId);
         this.lastActivity = new Date();
     }
 

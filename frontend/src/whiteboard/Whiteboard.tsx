@@ -20,7 +20,7 @@ import { ObjectSettings } from "../ui/ObjectSettings";
 import { DrawingMenu } from "../ui/DrawingMenu";
 import { RemoteCursors } from "../ui/cursors/RemoteCursors";
 
-import type { Camera } from "../camera/Camera";
+import { screenToWorld, type Camera } from "../camera/Camera";
 import type { Tool } from "../types/Tool";
 import type { RemotePresence } from "../network/presence/RemotePresence";
 
@@ -39,6 +39,8 @@ import { socket } from "../network/SocketClient";
 import type { BoardChatMessage } from "../types/BoardChatMessage";
 import type { BoardMember } from "../types/BoardMember";
 import { getBoardId } from "../network/board";
+import { isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
+import { renderSelection } from "../rendering/renderSelection";
 
 const SHAPE_MENU_TOOLS = [
   "rectangle",
@@ -88,6 +90,11 @@ function Whiteboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<BoardChatMessage[]>([]);
   const [chatMembers, setChatMembers] = useState<BoardMember[]>([]);
+  const [aiMessages, setAiMessages] = useState<{ id: string; role: "user" | "assistant"; text: string; createdAt: string }[]>([]);
+  const [aiProposal, setAiProposal] = useState<AiProposal | null>(null);
+  const aiProposalRef = useRef<AiProposal | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
   const [objectSettings, setObjectSettings] = useState({
     fill: DEFAULT_FILL,
     stroke: DEFAULT_STROKE_COLOR,
@@ -100,7 +107,7 @@ function Whiteboard() {
   const [objectType, setObjectType] =
     useState<BoardObject["type"] | null>(null);
 
-  const [, setDocumentRevision] = useState(0)
+  const [documentRevision, setDocumentRevision] = useState(0)
   const inspectorRefreshRef = useRef<(() => void) | null>(null)
   const [resizeObjectType, setResizeObjectType] = useState<BoardObject['type'] | null>(null)
   const resizeObjectTypeRef = useRef<BoardObject['type'] | null>(null)
@@ -181,6 +188,10 @@ function Whiteboard() {
       return;
     }
 
+    const preview = aiProposalRef.current;
+    const sceneObjects = preview
+      ? materializeAiPreview(document.objectsRef.current, preview.commands)
+      : document.objectsRef.current;
     const {
       hasAnimatedObjects,
       finishedObjects,
@@ -190,7 +201,7 @@ function Whiteboard() {
       context,
       camera: transformRef.current,
       viewport: viewportRef.current,
-      objects: document.objectsRef.current,
+      objects: sceneObjects,
       interaction: interactionRef.current,
       remotePresence: remotePresence.current,
       localLasers: localLasers.current,
@@ -217,7 +228,7 @@ function Whiteboard() {
     renderWhiteboardOverlays({
       context,
       camera: transformRef.current,
-      objects: document.objectsRef.current,
+      objects: sceneObjects,
       users: document.usersRef.current,
       interaction: interactionRef.current,
       remotePresence: remotePresence.current,
@@ -225,6 +236,14 @@ function Whiteboard() {
       selectedObjectId: selectedObjectIdRef.current,
       selectionColor: getCurrentUser()?.color,
     });
+    if (preview) {
+      const changedIds = new Set(preview.commands.map(command =>
+        command.type === "createBoardObject" ? command.boardObject.id
+          : command.type === "updateBoardObject" ? command.boardObjectId : ""));
+      for (const object of sceneObjects) {
+        if (changedIds.has(object.id)) renderSelection(context, object, transformRef.current, "#F97316", false);
+      }
+    }
   };
   const requestRender = () => {
     renderDirtyRef.current = true;
@@ -506,6 +525,95 @@ function Whiteboard() {
     // collaboration.startBoard(boardId);
   };
 
+  const handleAiPrompt = async (instruction: string) => {
+    setAiError("");
+    setAiBusy(true);
+    setAiMessages(previous => [...previous, {
+      id: crypto.randomUUID(), role: "user", text: instruction, createdAt: new Date().toISOString(),
+    }]);
+
+    try {
+      const camera = transformRef.current;
+      const viewport = {
+        ...screenToWorld({ x: 0, y: 0 }, camera),
+        width: viewportRef.current.width / camera.scale,
+        height: viewportRef.current.height / camera.scale,
+      };
+      const selectedIds = selectedObjectIdsRef.current.length
+        ? selectedObjectIdsRef.current
+        : selectedObjectIdRef.current ? [selectedObjectIdRef.current] : [];
+
+      const proposal = await new Promise<AiProposal>((resolve, reject) => {
+        if (!socket.connected) {
+          reject(new Error("Disconnected from the board"));
+          return;
+        }
+        socket.timeout(60_000).emit("board-ai-propose", {
+          boardId, instruction, selectedIds, viewport,
+        }, (error: Error | null, result: AiProposal | { error: string; requestId?: string }) => {
+          if (error) reject(error);
+          else if (!result) reject(new Error("AI did not return a proposal"));
+          else if ("error" in result) reject(new Error(result.requestId
+            ? `${result.error} Reference: ${result.requestId}` : result.error));
+          else if (!result?.commands) reject(new Error("AI did not return a proposal"));
+          else resolve(result);
+        });
+      });
+      if (!isAiProposalFresh(proposal, document.objectsRef.current)) {
+        throw new Error("The selected objects changed while AI was working. Please try again.");
+      }
+      aiProposalRef.current = proposal;
+      setAiProposal(proposal);
+      setAiMessages(previous => [...previous, {
+        id: crypto.randomUUID(), role: "assistant", text: proposal.summary, createdAt: new Date().toISOString(),
+      }]);
+      requestRender();
+      return true;
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "Could not generate a preview. Please try again.");
+      return false;
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const rejectAiProposal = () => {
+    aiProposalRef.current = null;
+    setAiProposal(null);
+    setAiError("");
+    requestRender();
+  };
+
+  const acceptAiProposal = () => {
+    const proposal = aiProposalRef.current;
+    if (!proposal) return;
+    if (!isAiProposalFresh(proposal, document.objectsRef.current)) {
+      rejectAiProposal();
+      setAiError("The selected objects changed. Generate a new preview before applying.");
+      return;
+    }
+    try {
+      aiProposalRef.current = null;
+      setAiProposal(null);
+      editor.executeBatch(proposal.commands);
+      requestRender();
+    } catch (error) {
+      aiProposalRef.current = proposal;
+      setAiProposal(proposal);
+      setAiError(error instanceof Error ? error.message : "Could not apply the preview.");
+    }
+  };
+
+  useEffect(() => {
+    const proposal = aiProposalRef.current;
+    if (proposal && !isAiProposalFresh(proposal, document.objectsRef.current)) {
+      aiProposalRef.current = null;
+      setAiProposal(null);
+      setAiError("The board changed. Generate a new preview before applying.");
+      requestRender();
+    }
+  }, [documentRevision]);
+
 
 
   useEffect(() => {
@@ -739,6 +847,13 @@ function Whiteboard() {
           onOpen={() => setChatOpen(true)}
           onClose={() => setChatOpen(false)}
           messages={chatMessages}
+          aiMessages={aiMessages}
+          proposal={aiProposal}
+          aiBusy={aiBusy}
+          aiError={aiError}
+          onAiPrompt={handleAiPrompt}
+          onAcceptProposal={acceptAiProposal}
+          onRejectProposal={rejectAiProposal}
           members={chatMembers}
           currentUserId={getCurrentUser()?.userId}
           onSend={text => new Promise<void>((resolve, reject) => {

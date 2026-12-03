@@ -194,47 +194,71 @@ export function createEditor({
     command: EditorCommand,
     options?: ExecuteOptions
   ): Record<string, number> {
+    return executeBatch([command], options);
+  }
 
-    if (options?.broadcast !== false) {
-      command = fitTextCommand(command, document.objectsRef.current);
-    }
+  function executeBatch(
+    commands: EditorCommand[],
+    options?: ExecuteOptions,
+  ): Record<string, number> {
+    if (commands.length === 0) return {};
 
-    const shouldRecordHistory =
-      options?.recordHistory !== false;
+    const shouldRecordHistory = options?.recordHistory !== false;
+    const draftObjects = structuredClone(document.objectsRef.current);
+    const draftSelection = { current: selectedObjectIdRef.current };
+    const prepared: { command: EditorCommand; inverse?: EditorCommand }[] = [];
 
-    const affectedObjectIds =
-      getAffectedObjectIds(command);
+    // Prepare the whole batch against a copy before changing the live document.
+    for (const original of commands) {
+      const command = options?.broadcast !== false
+        ? fitTextCommand(original, draftObjects)
+        : original;
+      if (command.type === "createBoardObject") {
+        if (draftObjects.some(object => object.id === command.boardObject.id)) {
+          throw new Error(`Object ${command.boardObject.id} already exists`);
+        }
+        if (command.beforeObjectId && !draftObjects.some(object => object.id === command.beforeObjectId)) {
+          throw new Error(`Object ${command.beforeObjectId} does not exist`);
+        }
+      } else if (command.type === "updateBoardObject" || command.type === "deleteBoardObject") {
+        if (!draftObjects.some(object => object.id === command.boardObjectId)) {
+          throw new Error(`Object ${command.boardObjectId} does not exist`);
+        }
+      }
 
-    let inverseCommand: EditorCommand | undefined;
-
-    if (shouldRecordHistory) {
-      inverseCommand = createInverseCommand(command, document.objectsRef.current);
+      const inverse = shouldRecordHistory
+        ? createInverseCommand(command, draftObjects)
+        : undefined;
+      if (commands.length > 1 && shouldRecordHistory && !inverse) {
+        throw new Error("This batch contains an edit that cannot be undone");
+      }
+      applyEditorCommand({
+        command,
+        objects: draftObjects,
+        selectedObjectIdRef: draftSelection,
+        setSelectedObjectId: () => {},
+      });
+      prepared.push({ command, inverse });
     }
 
     const beforeVersions: Record<string, number> = {};
-
-    for (const objectId of affectedObjectIds) {
-      beforeVersions[objectId] =
-        getObjectVersion(objectId);
-    }
-
-    applyEditorCommand({
-      command,
-      objects: document.objectsRef.current,
-      selectedObjectIdRef,
-      setSelectedObjectId,
-    });
-
     const afterVersions: Record<string, number> = {};
-
-    for (const objectId of affectedObjectIds) {
-      const version =
-        incrementObjectVersion(objectId);
-
-      afterVersions[objectId] = version;
+    for (const { command } of prepared) {
+      for (const objectId of getAffectedObjectIds(command)) {
+        beforeVersions[objectId] ??= getObjectVersion(objectId);
+      }
+      applyEditorCommand({
+        command,
+        objects: document.objectsRef.current,
+        selectedObjectIdRef,
+        setSelectedObjectId,
+      });
+      for (const objectId of getAffectedObjectIds(command)) {
+        afterVersions[objectId] = incrementObjectVersion(objectId);
+      }
     }
 
-    if (shouldRecordHistory && inverseCommand) {
+    if (shouldRecordHistory && prepared.every(item => item.inverse)) {
       const currentUser = getCurrentUser();
 
       if (currentUser) {
@@ -243,8 +267,8 @@ export function createEditor({
           userId: currentUser.userId,
           timestamp: Date.now(),
 
-          command,
-          inverseCommand,
+          commands: prepared.map(item => item.command),
+          inverseCommands: prepared.map(item => item.inverse!),
 
           beforeVersions,
           afterVersions,
@@ -255,7 +279,7 @@ export function createEditor({
     }
 
     if (options?.broadcast !== false) {
-      collaboration.send(command);
+      for (const { command } of prepared) collaboration.send(command);
     }
 
     requestRender();
@@ -288,7 +312,7 @@ export function createEditor({
       return;
     }
 
-    execute(entry.inverseCommand, {
+    executeBatch([...entry.inverseCommands].reverse(), {
       recordHistory: false,
     });
 
@@ -308,7 +332,7 @@ export function createEditor({
       return;
     }
 
-    execute(entry.command, {
+    executeBatch(entry.commands, {
       recordHistory: false,
     });
 
@@ -324,6 +348,7 @@ export function createEditor({
   return {
     bindProperty,
     execute,
+    executeBatch,
     undo,
     redo,
     //TODO: Move this logic out of here
