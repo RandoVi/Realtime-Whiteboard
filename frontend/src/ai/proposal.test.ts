@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rectangle } from "@common/shapes";
-import { isAiProposalFresh, materializeAiPreview, type AiProposal } from "./proposal";
+import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "./proposal";
 
 const rectangle: Rectangle = {
   id: "existing", type: "rectangle", x: 10, y: 20,
@@ -9,6 +9,29 @@ const rectangle: Rectangle = {
 };
 
 describe("AI proposal preview", () => {
+  it("describes the actual objects in the preview", () => {
+    const proposal: AiProposal = {
+      summary: "A small diagram", sourceObjects: [rectangle],
+      commands: [
+        { type: "createBoardObject", boardObject: { ...rectangle, id: "first" } },
+        { type: "createBoardObject", boardObject: { ...rectangle, id: "second" } },
+        { type: "updateBoardObject", boardObjectId: rectangle.id, updates: { x: 80 } },
+      ],
+    };
+    expect(describeAiChanges(proposal)).toBe("Created 2 rectangles; Updated 1 existing object");
+  });
+
+  it("includes the actual created content in the AI chat description", () => {
+    const proposal: AiProposal = {
+      summary: "A project plan", sourceObjects: [],
+      commands: [{ type: "createBoardObject", boardObject: {
+        id: "tree", type: "text", x: 0, y: 0, width: 400, height: 100,
+        rotation: 0, text: "Build Portfolio Website\n├── Planning",
+        fontSize: 16, fontFamily: "monospace", fontWeight: 400, fill: "#1E3A5F",
+      } }],
+    };
+    expect(describeAiChanges(proposal)).toContain('Content: "Build Portfolio Website ├── Planning"');
+  });
   it("shows changes without mutating the committed objects", () => {
     const objects = [structuredClone(rectangle)];
     const proposal: AiProposal = {

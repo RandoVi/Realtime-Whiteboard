@@ -18,4 +18,6 @@ export type Textbox = {
 
     fill: string
     background: string
+    stroke?: string
+    strokeWidth?: number
 }

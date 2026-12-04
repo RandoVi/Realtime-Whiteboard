@@ -7,7 +7,7 @@ export function measureText(
     text: CanvasText,
 ) {
     context.font =
-        `${text.fontWeight} ${text.fontSize}px ${text.fontFamily}`;
+        `${text.fontStyle ?? "normal"} ${text.fontWeight} ${text.fontSize}px ${text.fontFamily}`;
 
     const lines = wrapText(
         context,

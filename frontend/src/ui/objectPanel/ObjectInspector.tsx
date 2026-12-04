@@ -75,6 +75,13 @@ export function ObjectInspector({
         editor={editor}
       />
 
+      {object.type === "text" && (
+        <section className="inspector-section">
+          <h4>Content</h4>
+          <div className="inspector-text-preview">{object.text || "Empty text"}</div>
+        </section>
+      )}
+
       <PropertySection
         title="Text"
         section="text"

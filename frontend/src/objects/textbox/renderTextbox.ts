@@ -127,6 +127,13 @@ export function renderTextbox(
 
     context.restore();
 
+    if (textbox.stroke && textbox.strokeWidth && textbox.strokeWidth > 0) {
+        context.strokeStyle = textbox.stroke;
+        context.lineWidth = textbox.strokeWidth * camera.scale;
+        drawStickyNotePath(context, localX, localY, screenWidth, screenHeight, radius);
+        context.stroke();
+    }
+
     /*
      * ------------------------------------------------
      * Text

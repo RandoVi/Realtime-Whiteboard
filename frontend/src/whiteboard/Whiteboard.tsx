@@ -39,7 +39,8 @@ import { socket } from "../network/SocketClient";
 import type { BoardChatMessage } from "../types/BoardChatMessage";
 import type { BoardMember } from "../types/BoardMember";
 import { getBoardId } from "../network/board";
-import { isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
+import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
+import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion } from "../ai/viewport";
 import { renderSelection } from "../rendering/renderSelection";
 
 const SHAPE_MENU_TOOLS = [
@@ -93,6 +94,7 @@ function Whiteboard() {
   const [aiMessages, setAiMessages] = useState<{ id: string; role: "user" | "assistant"; text: string; createdAt: string }[]>([]);
   const [aiProposal, setAiProposal] = useState<AiProposal | null>(null);
   const aiProposalRef = useRef<AiProposal | null>(null);
+  const aiOriginalCameraRef = useRef<Camera | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
   const [objectSettings, setObjectSettings] = useState({
@@ -525,6 +527,15 @@ function Whiteboard() {
     // collaboration.startBoard(boardId);
   };
 
+  const focusAiProposal = (proposal: AiProposal, force = false) => {
+    const region = getAiChangeRegion(proposal, document.objectsRef.current);
+    if (!region) return;
+    if (!force && isAiRegionVisible(region, transformRef.current, viewportRef.current)) return;
+    aiOriginalCameraRef.current ??= { ...transformRef.current };
+    transformRef.current = fitCameraToAiRegion(region, viewportRef.current);
+    requestRender();
+  };
+
   const handleAiPrompt = async (instruction: string) => {
     setAiError("");
     setAiBusy(true);
@@ -534,7 +545,7 @@ function Whiteboard() {
 
     try {
       const camera = transformRef.current;
-      const viewport = {
+      const visibleViewport = {
         ...screenToWorld({ x: 0, y: 0 }, camera),
         width: viewportRef.current.width / camera.scale,
         height: viewportRef.current.height / camera.scale,
@@ -542,6 +553,8 @@ function Whiteboard() {
       const selectedIds = selectedObjectIdsRef.current.length
         ? selectedObjectIdsRef.current
         : selectedObjectIdRef.current ? [selectedObjectIdRef.current] : [];
+      const selectedObjects = document.objectsRef.current.filter(object => selectedIds.includes(object.id));
+      const viewport = planAiRegion(visibleViewport, selectedObjects, instruction);
 
       const proposal = await new Promise<AiProposal>((resolve, reject) => {
         if (!socket.connected) {
@@ -564,8 +577,11 @@ function Whiteboard() {
       }
       aiProposalRef.current = proposal;
       setAiProposal(proposal);
+      focusAiProposal(proposal);
       setAiMessages(previous => [...previous, {
-        id: crypto.randomUUID(), role: "assistant", text: proposal.summary, createdAt: new Date().toISOString(),
+        id: crypto.randomUUID(), role: "assistant",
+        text: `${proposal.summary}\n${describeAiChanges(proposal)}`,
+        createdAt: new Date().toISOString(),
       }]);
       requestRender();
       return true;
@@ -581,6 +597,8 @@ function Whiteboard() {
     aiProposalRef.current = null;
     setAiProposal(null);
     setAiError("");
+    if (aiOriginalCameraRef.current) transformRef.current = aiOriginalCameraRef.current;
+    aiOriginalCameraRef.current = null;
     requestRender();
   };
 
@@ -596,6 +614,7 @@ function Whiteboard() {
       aiProposalRef.current = null;
       setAiProposal(null);
       editor.executeBatch(proposal.commands);
+      aiOriginalCameraRef.current = null;
       requestRender();
     } catch (error) {
       aiProposalRef.current = proposal;
@@ -610,6 +629,8 @@ function Whiteboard() {
       aiProposalRef.current = null;
       setAiProposal(null);
       setAiError("The board changed. Generate a new preview before applying.");
+      if (aiOriginalCameraRef.current) transformRef.current = aiOriginalCameraRef.current;
+      aiOriginalCameraRef.current = null;
       requestRender();
     }
   }, [documentRevision]);
@@ -852,6 +873,7 @@ function Whiteboard() {
           aiBusy={aiBusy}
           aiError={aiError}
           onAiPrompt={handleAiPrompt}
+          onFocusProposal={() => { if (aiProposalRef.current) focusAiProposal(aiProposalRef.current, true); }}
           onAcceptProposal={acceptAiProposal}
           onRejectProposal={rejectAiProposal}
           members={chatMembers}

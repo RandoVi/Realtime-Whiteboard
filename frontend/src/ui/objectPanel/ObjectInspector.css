@@ -7,6 +7,8 @@
   transform: translateY(-50%);
 
   width: 240px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
 
   display: flex;
   flex-direction: column;
@@ -93,6 +95,39 @@
   text-transform: uppercase;
 
   color: #888;
+}
+
+.inspector-text-preview {
+  max-height: 100px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid rgba(30, 58, 95, 0.3);
+  border-radius: 7px;
+  background: rgba(255, 248, 241, 0.65);
+  color: #333;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text-background-control {
+  gap: 8px;
+}
+
+.text-background-control .property-toggle[aria-pressed="true"] {
+  border-color: var(--brand-navy) var(--brand-orange) var(--brand-orange) var(--brand-navy);
+  background: rgba(249, 115, 22, 0.1);
+  color: #333;
+}
+
+.text-background-control input[type="color"] {
+  width: 42px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid rgba(30, 58, 95, 0.3);
+  border-radius: 7px;
+  background: #fff;
+  cursor: pointer;
 }
 
 

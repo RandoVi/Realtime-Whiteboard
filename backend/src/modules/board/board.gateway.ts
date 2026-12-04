@@ -18,6 +18,7 @@ import { GlobalWsExceptionFilter } from "../../lib/errors/GlobalWsSocketExceptio
 import { randomUUID } from "crypto";
 import { AiBoardService, type AiViewport } from "./service/AiBoardService";
 import { describeAiFailure } from "./service/describeAiFailure";
+import { configuredAiModels } from "./service/AiModelProvider";
 import type { BoardObject as SharedBoardObject } from "@whiteboard/common";
 
 
@@ -265,7 +266,7 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         }
         const instruction = data.instruction?.trim();
         if (typeof instruction !== "string" || instruction.length < 1 || instruction.length > 2000 ||
-            !Array.isArray(data.selectedIds) || data.selectedIds.length > 20 ||
+            !Array.isArray(data.selectedIds) || data.selectedIds.length > 350 ||
             data.selectedIds.some(id => typeof id !== "string") ||
             !data.viewport || ![data.viewport.x, data.viewport.y, data.viewport.width, data.viewport.height]
                 .every(value => typeof value === "number" && Number.isFinite(value)) ||
@@ -298,7 +299,7 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                 code: failure.code,
                 message: failure.message,
                 explanation: failure.explanation,
-                model: process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
+                models: configuredAiModels().map(candidate => candidate.model).join(","),
                 instructionLength: typeof data?.instruction === "string" ? data.instruction.length : undefined,
                 selectedCount: Array.isArray(data?.selectedIds) ? data.selectedIds.length : undefined,
                 ...(failure.code === "UNEXPECTED" && error instanceof Error ? {

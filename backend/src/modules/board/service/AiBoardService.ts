@@ -4,13 +4,17 @@ import type { BoardObject, EditorCommand } from "@whiteboard/common";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
 import { connectObjects, fitIllustration, fitObjectToSlot, makeConnectorLabel, makeShapeLabel, makeSketchConnector, placeObject, planLayout, visualBox,
     type LayoutBox, type LayoutRequest } from "./AiLayout";
+import { buildPreset, type PresetType } from "./AiPresets";
+import { exampleThreeGenerationFamily } from "./AiStructuredPresets";
+import { exampleExtensiveFamily, singleChildFamily } from "./AiExtendedFamilyExample";
+import { requestAiModel } from "./AiModelProvider";
 
 export type AiViewport = { x: number; y: number; width: number; height: number };
 
 type ShapeType = "text" | "textbox" | "rectangle" | "circle" | "triangle" | "arrow";
 type ModelOperation = {
     action: "create" | "update" | "connect";
-    objectType: ShapeType | "card" | "connector";
+    objectType: ShapeType | "card" | "connector" | PresetType;
     targetId?: string;
     anchorId?: string;
     placement?: "behind";
@@ -29,6 +33,25 @@ type ModelOperation = {
     stroke?: string;
     strokeWidth?: number;
     fontSize?: number;
+    title?: unknown;
+    columns?: unknown;
+    rows?: unknown;
+    footer?: unknown;
+    items?: unknown;
+    stops?: unknown;
+    legs?: unknown;
+    root?: unknown;
+    center?: unknown;
+    branches?: unknown;
+    start?: unknown;
+    end?: unknown;
+    nodes?: unknown;
+    edges?: unknown;
+    direction?: unknown;
+    people?: unknown;
+    families?: unknown;
+    unions?: unknown;
+    parentChild?: unknown;
 };
 
 export type AiProposal = {
@@ -38,9 +61,156 @@ export type AiProposal = {
 };
 
 const SHAPE_TYPES: ShapeType[] = ["text", "textbox", "rectangle", "circle", "triangle", "arrow"];
+const PRESET_TYPES: PresetType[] = ["table", "timeline", "route", "tree", "hierarchy",
+    "binaryTree", "graph", "familyTree", "mindmap"];
 const NUMBER_FIELDS = ["x", "y", "width", "height", "radius", "rotation", "strokeWidth", "fontSize"] as const;
 const COLOR_FIELDS = ["fill", "background", "stroke"] as const;
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+const MAX_AI_COMMANDS = 300;
+
+function selectedContextObject(object: BoardObject): object {
+    if (object.type === "stroke") {
+        const bounds = object.points.reduce((box, point) => ({
+            minX: Math.min(box.minX, point.x), minY: Math.min(box.minY, point.y),
+            maxX: Math.max(box.maxX, point.x), maxY: Math.max(box.maxY, point.y),
+        }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+        return { id: object.id, type: object.type, stroke: object.stroke,
+            bounds: object.points.length ? { x: bounds.minX, y: bounds.minY,
+                width: bounds.maxX - bounds.minX, height: bounds.maxY - bounds.minY }
+                : null };
+    }
+    if (object.type === "text") return {
+        id: object.id, type: object.type, x: object.x, y: object.y,
+        width: object.width, height: object.height, rotation: object.rotation,
+        text: object.text, fontSize: object.fontSize, fill: object.fill,
+        background: object.background, stroke: object.stroke,
+    };
+    return object;
+}
+
+function wantsEmptyVerticalBranches(instruction: string): boolean {
+    return /\b(add|create)\b/i.test(instruction) && /\b(2|two)\b/i.test(instruction) &&
+        /\bbranches?\b/i.test(instruction) && /\b(empty|blank)\b/i.test(instruction) &&
+        /\b(up|above|top)\b/i.test(instruction) && /\b(down|below|bottom)\b/i.test(instruction);
+}
+
+function requestedBinaryRange(instruction: string): { start: number; end: number } | null {
+    if (!/\bbinary\b.*\btree\b/i.test(instruction)) return null;
+    const match = instruction.match(/\bbetween\s+(-?\d+)\s+and\s+(-?\d+)\b/i)
+        ?? instruction.match(/\bfrom\s+(-?\d+)\s+to\s+(-?\d+)\b/i);
+    if (!match) return null;
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    return Number.isSafeInteger(start) && Number.isSafeInteger(end) ? { start, end } : null;
+}
+
+function wantsExampleFamilyTree(instruction: string): boolean {
+    const normalized = instruction.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return /^create a family tree with (?:three|3) generations showing parents children and relationships$/.test(normalized);
+}
+
+function wantsExtensiveFictionalFamily(instruction: string): boolean {
+    return /\bfamily\s+tree\b/i.test(instruction) && /\bfictional\b/i.test(instruction) &&
+        /\b(?:extensive|multi[ -]?generational|fully expand)\b/i.test(instruction) &&
+        !/\b\d+\s+(?:people|persons|individuals|generations)\b/i.test(instruction) &&
+        !/\b(?:named|called)\s+[A-Z][a-z]+/i.test(instruction);
+}
+
+function requestedSingleChildFamily(instruction: string): {
+    generations: number; foundingName: string; birthYear: number } | null {
+    if (!/\bfamily\s+tree\b/i.test(instruction) ||
+        !/\b(?:each|every)\s+(?:time\s+)?(?:pair|couple)\s+has\s+(?:1|one)\s+child\b/i.test(instruction)) return null;
+    const count = instruction.match(/\b([3-8])\s+generations?\b/i);
+    const founder = instruction.match(/\bstart\s+with\s+([A-Z][a-z]+\s+[A-Z][a-z]+)\s+born\s+in\s+(\d{4})\b/i);
+    if (!count || !founder) return null;
+    const generations = Number(count[1]);
+    const birthYear = Number(founder[2]);
+    if (birthYear < 1700 || birthYear + (generations - 1) * 28 + 1 > new Date().getFullYear()) return null;
+    return { generations, foundingName: founder[1]!, birthYear };
+}
+
+function requestedTripDays(instruction: string): number | null {
+    const match = instruction.match(/\b(\d{1,2})\s*[- ]?\s*days?\b/i);
+    const days = match ? Number(match[1]) : 0;
+    return days > 0 && days <= 30 ? days : null;
+}
+
+function validateTripLength(instruction: string, type: PresetType, operation: ModelOperation): void {
+    const days = requestedTripDays(instruction);
+    if (!days || !/\b(?:travel|trip|itinerary|journey|tour)\b/i.test(instruction)) return;
+    const onePlaceEachDay = /\b(?:every|each)\s+day\b.*\b(?:new|different)\s+(?:place|location|city|town)\b/i.test(instruction);
+    const entries = type === "table" ? operation.rows : type === "timeline" ? operation.items
+        : type === "route" && onePlaceEachDay ? operation.stops : null;
+    if (!Array.isArray(entries)) return;
+    if (entries.length !== days) throw appError(AppErrorCode.INVALID_INPUT, {
+        details: `AI returned ${entries.length} ${type === "route" ? "places" : "days"} for a ${days}-day trip. Try again with one entry per day.`,
+    });
+    if (type === "route" && onePlaceEachDay) {
+        const places = entries.map((entry: unknown) => {
+            const text = entry && typeof entry === "object" && !Array.isArray(entry)
+                ? (entry as { label?: unknown }).label : undefined;
+            return typeof text === "string" ? text.trim().replace(/^day\s*\d+\s*[-:–—]\s*/i, "").toLowerCase()
+                : "";
+        });
+        if (places.some(place => !place) || new Set(places).size !== places.length) {
+            throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "AI repeated a place in a trip that requests a new place every day. Try again.",
+            });
+        }
+    }
+}
+
+function addEmptyVerticalBranches(selected: BoardObject[], viewport: AiViewport,
+    existingObjects: BoardObject[]): AiProposal {
+    const textNodes = selected.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text" && !!object.background && !!object.stroke);
+    const largestSize = Math.max(0, ...textNodes.map(node => node.fontSize));
+    const roots = textNodes.filter(node => node.fontSize === largestSize);
+    if (roots.length !== 1 || selected.filter(object => object.type === "stroke").length < 2) {
+        throw appError(AppErrorCode.INVALID_INPUT, {
+            details: "Select the entire mind map, including its center and connectors, to add branches.",
+        });
+    }
+    const root = roots[0]!;
+    const centerX = root.x + root.width / 2;
+    const width = Math.min(300, Math.max(220, root.width * 0.85));
+    const height = 86;
+    const blockers = existingObjects.filter(object => object.type !== "stroke")
+        .map(visualBox).filter((box): box is LayoutBox => box !== null);
+    const fits = (box: LayoutBox) => box.x >= viewport.x + 24 &&
+        box.x + box.width <= viewport.x + viewport.width - 24 &&
+        box.y >= viewport.y + 24 &&
+        box.y + box.height <= viewport.y + viewport.height - 24 &&
+        blockers.every(other => box.x + box.width + 16 <= other.x ||
+            box.x >= other.x + other.width + 16 || box.y + box.height + 16 <= other.y ||
+            box.y >= other.y + other.height + 16);
+    const makeBranch = (side: "above" | "below", stroke: string, background: string) => {
+        const x = centerX - width / 2;
+        const candidate = [150, 210, 270, 330, 390, 450, 510, 570, 630]
+            .map(gap => ({ x, y: side === "above" ? root.y - gap - height
+                : root.y + root.height + gap, width, height })).find(fits);
+        if (!candidate) throw appError(AppErrorCode.INVALID_INPUT, {
+            details: `No clear space ${side} the mind map center for an empty branch. Move the map or clear space and try again.`,
+        });
+        const node: BoardObject = { id: randomUUID(), type: "text", ...candidate,
+            rotation: 0, text: "", fontSize: 21, fontFamily: root.fontFamily,
+            fontWeight: root.fontWeight, fill: root.fill, background, stroke, strokeWidth: 2.5 };
+        const startY = side === "above" ? root.y : root.y + root.height;
+        const endY = side === "above" ? candidate.y + height : candidate.y;
+        const line: BoardObject = { id: randomUUID(), type: "stroke", stroke, strokeWidth: 3,
+            points: [{ x: centerX, y: startY }, { x: centerX, y: (startY + endY) / 2 },
+                { x: centerX, y: endY }] };
+        return { node, line };
+    };
+    const above = makeBranch("above", "#F97316", "#FFF4E8");
+    const below = makeBranch("below", "#1E3A5F", "#EFF4FA");
+    return {
+        summary: "Added two empty main branches above and below the mind map center.",
+        commands: [above.line, above.node, below.line, below.node].map(boardObject =>
+            ({ type: "createBoardObject" as const, boardObject })),
+        sourceObjects: structuredClone(selected),
+    };
+}
 
 function finiteNumber(value: unknown, fallback: number, min: number, max: number, field = "geometry"): number {
     if (value === undefined) return fallback;
@@ -204,6 +374,9 @@ function updateObject(operation: ModelOperation, target: BoardObject): EditorCom
             throw appError(AppErrorCode.INVALID_INPUT, { details: "AI tried to put text on a shape" });
         }
         updates.text = text(operation.text);
+        if (target.type === "text" && target.runs?.length) {
+            (updates as Record<string, unknown>).runs = [];
+        }
     }
     if (Object.keys(updates).length === 0) {
         throw appError(AppErrorCode.INVALID_INPUT, { details: "AI proposed an empty edit" });
@@ -219,6 +392,50 @@ export class AiBoardService {
             throw appError(AppErrorCode.INVALID_INPUT, {
                 details: "Select the objects you want AI to place shapes behind or change, then try again.",
             });
+        }
+        const binaryRange = selected.length === 0 ? requestedBinaryRange(instruction) : null;
+        if (binaryRange) {
+            const occupied = existingObjects.map(visualBox).filter((box): box is LayoutBox =>
+                box !== null && box.x < viewport.x + viewport.width &&
+                box.x + box.width > viewport.x && box.y < viewport.y + viewport.height &&
+                box.y + box.height > viewport.y);
+            const preset = buildPreset("binaryTree", { action: "create", objectType: "binaryTree",
+                ...binaryRange }, viewport, occupied);
+            return { summary: `Complete binary decision tree for ${binaryRange.start}–${binaryRange.end}.`,
+                commands: preset.commands, sourceObjects: [] };
+        }
+        const singleChild = selected.length === 0 ? requestedSingleChildFamily(instruction) : null;
+        if (singleChild) {
+            const occupied = existingObjects.map(visualBox).filter((box): box is LayoutBox =>
+                box !== null && box.x < viewport.x + viewport.width &&
+                box.x + box.width > viewport.x && box.y < viewport.y + viewport.height &&
+                box.y + box.height > viewport.y);
+            const preset = buildPreset("familyTree", singleChildFamily(singleChild.generations,
+                singleChild.foundingName, singleChild.birthYear), viewport, occupied);
+            return { summary: `${singleChild.generations}-generation family tree starting with ${singleChild.foundingName} (born ${singleChild.birthYear}), with one child per couple.`,
+                commands: preset.commands, sourceObjects: [] };
+        }
+        if (selected.length === 0 && wantsExampleFamilyTree(instruction)) {
+            const occupied = existingObjects.map(visualBox).filter((box): box is LayoutBox =>
+                box !== null && box.x < viewport.x + viewport.width &&
+                box.x + box.width > viewport.x && box.y < viewport.y + viewport.height &&
+                box.y + box.height > viewport.y);
+            const preset = buildPreset("familyTree", exampleThreeGenerationFamily(), viewport, occupied);
+            return { summary: "Three-generation example family tree with grandparents, parents, children, cousins, and shared family connections.",
+                commands: preset.commands, sourceObjects: [] };
+        }
+        if (selected.length === 0 && wantsExtensiveFictionalFamily(instruction)) {
+            const occupied = existingObjects.map(visualBox).filter((box): box is LayoutBox =>
+                box !== null && box.x < viewport.x + viewport.width &&
+                box.x + box.width > viewport.x && box.y < viewport.y + viewport.height &&
+                box.y + box.height > viewport.y);
+            const example = exampleExtensiveFamily();
+            const preset = buildPreset("familyTree", example, viewport, occupied);
+            return { summary: `A fictional ${example.people.length}-person family tree spanning five generations, with marriages, divorces, half-siblings, a stepchild, and an adoption.`,
+                commands: preset.commands, sourceObjects: [] };
+        }
+        if (selected.length > 0 && wantsEmptyVerticalBranches(instruction)) {
+            return addEmptyVerticalBranches(selected, viewport, existingObjects.length ? existingObjects : selected);
         }
         if (wantsCirclesBehind(instruction) && selected.length > 0) {
             const selectedText = selected.filter(object => object.type === "text");
@@ -240,11 +457,8 @@ export class AiBoardService {
                 sourceObjects: structuredClone(selected),
             };
         }
-        const key = process.env.GEMINI_API_KEY;
-        if (!key) throw appError(AppErrorCode.INVALID_STATE, { details: "GEMINI_API_KEY is not configured" });
-
-        const context = JSON.stringify(selected);
-        if (context.length > 40_000) {
+        const context = JSON.stringify(selected.map(selectedContextObject));
+        if (context.length > 100_000) {
             throw appError(AppErrorCode.INVALID_INPUT, { details: "Selection is too large for one AI request" });
         }
         const selectedIds = new Set(selected.map(object => object.id));
@@ -252,57 +466,43 @@ export class AiBoardService {
             .map(visualBox).filter((box): box is LayoutBox => box !== null &&
                 box.x < viewport.x + viewport.width && box.x + box.width > viewport.x &&
                 box.y < viewport.y + viewport.height && box.y + box.height > viewport.y);
-        if (occupied.length > 200) {
-            throw appError(AppErrorCode.INVALID_INPUT, { details: "Too many objects in view. Zoom in and try again." });
+        if (occupied.length > 400) {
+            throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "Too many objects in the planning area. Pan to a less crowded area and try again.",
+            });
         }
         const prompt = [
-            "You are a whiteboard layout assistant. Return a brief summary and 1-40 operations. Also set layoutMode to diagram or illustration.",
+            "You are a whiteboard layout assistant. Return 1-40 operations and set layoutMode to diagram or illustration. The summary is the message shown to the user in AI Chat: describe the specific board content you created or changed, naming the main subject and important labels, cities, branches, or sections. Avoid generic replies such as 'created a plan' or 'added shapes'.",
             'Return one JSON object: {"summary":"brief description","operations":[{"action":"create","objectType":"card","ref":"idea-1","x":100,"y":100,"width":240,"height":110,"text":"First idea"},{"action":"create","objectType":"card","ref":"idea-2","x":420,"y":100,"width":240,"height":110,"text":"Second idea"},{"action":"connect","objectType":"connector","fromRef":"idea-1","toRef":"idea-2"}]}. Do not include markdown.',
+            'For a requested table, use one create operation with objectType "table", columns as an array of 2-8 headings, rows as an array of 1-30 arrays with one string per column, optional footer as one more row, and optional title. Example: {"action":"create","objectType":"table","title":"Trip plan","columns":["Day","City","Activities","Transportation","Estimated Cost"],"rows":[["1","Tallinn","Old Town","Walk","Approx. €80"]],"footer":["Total","","","","Approx. €80"]}. The server aligns and draws all cells. Include one row for every requested day; do not omit days to make the table shorter. For a table itinerary, put route and budget details in its cells; do not add separate cards unless explicitly requested.',
+            'For a requested timeline, use one create operation with objectType "timeline", optional title, and items: [{"when":"Day 1","label":"Start","detail":"Short description"}]. Use 1-30 items, preserving every requested day or event. The server draws the event cards, nodes and connecting spine.',
+            'For a requested route map, use one create operation with objectType "route", optional title, stops: [{"label":"Tallinn","detail":"Optional note","ref":"stop-1"},{"label":"Riga","ref":"stop-2"}], and legs: [{"mode":"Bus","duration":"Approx. 4 h"}]. Use 2-30 stops and exactly one leg between each consecutive pair. For a day-by-day trip with a new place each day, include exactly one distinct stop for every day in order, and all intervening legs. The server places stops in compact alternating rows and draws short pencil-style arrows. Use this preset instead of many separate card and connector operations.',
+            'For an explicitly requested ASCII tree, use one create operation with objectType "tree" and a nested root object. Example: {"action":"create","objectType":"tree","root":{"label":"Build Portfolio Website","children":[{"label":"Planning","children":[{"label":"Define goals"}]}]}}. Supply labels and children only; do not write ASCII connectors yourself. The server generates aligned ├──, └── and │ characters in monospace. Use at most nine levels, twelve children per node and 200 nodes total. For a visual tree, use the hierarchy or binaryTree preset instead.',
+            'For a visual hierarchy, use one create operation with objectType "hierarchy" and a nested root object. Example: {"action":"create","objectType":"hierarchy","root":{"label":"Main goal","children":[{"label":"Planning","children":[{"label":"Define goals"}]}]}}. The server lays out editable nodes top to bottom and connects every parent to its children. Use at most nine levels, 95 nodes, and 12 children per node. Preserve the requested order of children. Use objectType "tree" only when the user explicitly asks for ASCII tree characters or one text object.',
+            'For a family tree, use one create operation with objectType "familyTree", people: [{"ref":"grandfather","name":"Grandfather","generation":1},{"ref":"grandmother","name":"Grandmother","generation":1},{"ref":"father","name":"Father","generation":2},{"ref":"mother","name":"Mother","generation":2},{"ref":"child","name":"Child","generation":3}], families: [{"parents":["grandfather","grandmother"],"children":["father"]},{"parents":["father","mother"],"children":["child"]}]. Supply three generations (1, 2, 3), partners together as parents, and child references. For an unspecified example, include grandparents on both sides, multiple parents or aunts/uncles, and multiple children or cousins; avoid a sparse three-person chain. The server creates generation rows, partner links and shared parent-to-child branches. Do not use a generic hierarchy or graph for a family tree.',
+            'For a detailed or multigenerational family tree, use one familyTree create operation with people: [{"ref":"a","name":"Unique full name","birthYear":1950,"deathYear":2020,"generation":1}], unions: [{"partners":["a","b"],"status":"married","startYear":1970}], parentChild: [{"parent":"a","child":"c","kind":"biological"}]. Use 3–8 generation rows and up to 80 people. Include a founding couple and connect every person through unions or parent-child links. Every person needs a unique name, reference, birth year, and generation; death year is optional for living people. Union status is married, divorced or widowed, with endYear for divorce or widowhood. Parent-child kind is biological, adopted or step. A half-sibling shares one biological parent; a stepchild uses a step link. Make years and parent ages plausible. Set showGenerationLabels:false when the user requests only names and no generation titles; set showDates:false if they request only full names; showLegend:false hides relationship labels. This schema preserves every editable person and renders distinct relationship lines. For an extensive request include many branches of unequal depth, not a short chain. Use this detailed schema instead of the simple three-generation families schema.',
+            'For a complete binary number-guessing decision tree, use one create operation with objectType "binaryTree", start and end as inclusive whole-number bounds. Example: {"action":"create","objectType":"binaryTree","start":1,"end":31}. The server recursively divides each range into lower and upper halves, creates every leaf, labels each range and leaf, and connects them. Do not list the nodes yourself or truncate the tree. The range can contain up to 64 numbers.',
+            'For a general directed diagram, use one create operation with objectType "graph", nodes as [{"ref":"a","label":"Start"},{"ref":"b","label":"Next"}], edges as [{"from":"a","to":"b","label":"Yes"}], and optional direction "top-down" or "left-right". The server positions up to 60 named nodes and 70 unique edges, checks references, and connects them; cycles are allowed. Edge labels are optional. Use this for diagrams that are not a table, route, timeline, mind map, family tree or strict hierarchy. Do not supply individual coordinates or separate connector operations.',
+            'For a mind map, use exactly one create operation with objectType "mindmap", center as the central label, and branches as an array of 2-20 objects with label and topics (1-12 informative strings per branch, up to 160 characters each). Example: {"action":"create","objectType":"mindmap","center":"Web Development","branches":[{"label":"Frontend","topics":["HTML: page structure","CSS: visual styling","JavaScript: interaction"]},{"label":"Backend","topics":["APIs: service interfaces","Authentication: user access","Servers: request handling"]}]}. The server sizes nodes to their text, spaces branches to fit their topic groups, and draws color-coded curved connections. Preserve every explicitly requested main branch and characteristic. Include a concise concrete fact in each topic, rather than a bare category name; do not omit a requested category to make the map shorter. For a Solar System map with one branch per planet, use exactly the eight planets Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune as main branches. Give each planet separate topics for composition, atmosphere, moons, temperature, orbit and notable features, with a fact in each. Do not add the Sun as a ninth planet. Do not add separate cards, circles, arrows, or connector operations for this mind map.',
             "Prefer card operations for labeled content. A card becomes a rectangle with separate centered text on top. You may also add text to a rectangle, circle, or triangle operation; the server makes a separate text object on top. Use textbox only when the user explicitly asks for a sticky note. Plain text and standalone arrows are also available when appropriate.",
             "Every operation needs action and objectType. Create card operations need a nonempty text label and a unique ref. Connector operations need fromRef and toRef, referring to created refs or selected object IDs. Do not supply raw arrow geometry for connections; the server computes it from endpoints.",
-            "For routes or timelines, create one card per stop and one connector per leg in travel order. Put a short travel-time label in each connector's text field; include the transport mode and mark uncertain times as approximate. Do not add a separate text object for every travel time. Travel connectors become short pencil-style arrows rather than stretched filled shapes.",
+            "When a preset does not fit the request, use individual cards and connectors. For travel legs include the transport mode and mark uncertain times as approximate. Do not invent exact prices or travel times.",
             "For drawings of one cohesive subject, such as a cat, set layoutMode to illustration. Place parts in their actual relative positions with overlap where needed: attach head, ears, legs and tail to the body. The server will scale and move the whole illustration as one group, preserving those positions. For diagrams and plans, set layoutMode to diagram.",
             "When the user asks to place a shape behind selected content, create it with anchorId equal to the selected object's ID and placement behind. The server centers and sizes the shape on that object and inserts it behind the object. Never anchor to an unselected ID.",
             "For a standalone arrow, use objectType arrow; rotation 0 means pointing right, and the server will convert it to the board's orientation.",
             "Other optional fields: targetId, x, y, width, height, radius, rotation, text, fill, background, stroke, strokeWidth, fontSize. Use only fields appropriate for that object type.",
             "The selected objects below are the ONLY existing board objects you may read or update.",
-            "If selection is empty, create from scratch in the viewport. Do not update anything.",
+            "If selection is empty, create from scratch in the planning region. Do not update anything.",
             "When selected objects exist, update them only if the user clearly asks to change them; otherwise create nearby objects.",
             "For update operations, set targetId to an exact selected ID and include only fields to change.",
-            "For create operations, give the intended reading order and rough x/y positions. The server will align and fit new shapes inside the visible viewport before creating connectors. Rectangles, cards, text, sticky notes, triangles and arrows use top-left x/y; circles use center x/y. Rotation is radians (15 degrees is 0.262 radians). Keep width and height at least 20, radius at least 10, and font size between 10 and 256.",
+            "For create operations, give the intended reading order and rough x/y positions. The server will align and fit new shapes inside the planning region before creating connectors. This region may be larger than the user's current screen; the client will frame the result for preview. Rectangles, cards, text, sticky notes, triangles and arrows use top-left x/y; circles use center x/y. Rotation is radians (15 degrees is 0.262 radians). Keep width and height at least 20, radius at least 10, and font size between 10 and 256.",
             "Use hex colors. Prefer navy #1E3A5F, orange #F97316 and light fills. Never invent existing object IDs or delete objects.",
-            `Viewport (world coordinates): ${JSON.stringify(viewport)}`,
+            `Planning region (world coordinates): ${JSON.stringify(viewport)}`,
             `Selected objects: ${context}`,
             `User instruction: ${instruction}`,
         ].join("\n");
 
-        const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { responseMimeType: "application/json" },
-            }),
-            signal: AbortSignal.timeout(45_000),
-        });
-        if (!response.ok) {
-            const providerError = await response.json().catch(() => null) as
-                { error?: { status?: unknown } } | null;
-            const providerCode = typeof providerError?.error?.status === "string" &&
-                /^[A-Z_]{1,40}$/.test(providerError.error.status)
-                ? providerError.error.status : undefined;
-            throw appError(AppErrorCode.INVALID_STATE, {
-                details: response.status === 429 ? "Gemini free-tier quota was reached" : `Gemini request failed (${response.status})`,
-                context: { httpStatus: response.status, providerCode },
-            });
-        }
-        const payload = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[] };
-        const finishReason = payload.candidates?.[0]?.finishReason;
-        const raw = payload.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("");
-        if (!raw) throw appError(AppErrorCode.INVALID_STATE, {
-            details: "Gemini returned no proposal", context: { finishReason },
-        });
+        const { raw, finishReason } = await requestAiModel(prompt);
 
         let parsed: unknown;
         try { parsed = JSON.parse(raw); }
@@ -328,18 +528,52 @@ export class AiBoardService {
         }
         const summary = typeof result.summary === "string" && result.summary.trim()
             ? result.summary.trim().slice(0, 500) : `Preview with ${operations.length} steps`;
+        const presetOperations = operations.filter((rawOperation: unknown) =>
+            PRESET_TYPES.includes((rawOperation as ModelOperation)?.objectType as PresetType));
+        if (selected.length === 0 && /\bfamily\s+tree\b/i.test(instruction) &&
+            !presetOperations.some((rawOperation: unknown) =>
+                (rawOperation as ModelOperation).objectType === "familyTree")) {
+            throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "AI did not include family relationships. Try the family tree request again.",
+            });
+        }
         const useSketchConnectors = /\b(travel|trip|itinerary|journey|tour)\b/i.test(instruction);
         const hasConnectors = operations.some((rawOperation: unknown) => {
             const operation = rawOperation as ModelOperation;
             return operation?.objectType === "connector" ||
                 (operation?.objectType === "arrow" && !!operation.fromRef && !!operation.toRef);
         });
-        const illustrationMode = result.layoutMode === "illustration" ||
+        const illustrationMode = presetOperations.length === 0 && (result.layoutMode === "illustration" ||
             (selected.length === 0 && !hasConnectors &&
                 /\b(cat|dog|animal|character|mascot|portrait|house|tree|person)\b|\billustrat(?:ion|e)\b|\bpicture\b/i.test(instruction) &&
-                operations.filter((rawOperation: unknown) => (rawOperation as ModelOperation)?.action === "create").length > 1);
+                operations.filter((rawOperation: unknown) => (rawOperation as ModelOperation)?.action === "create").length > 1));
         const selectedById = new Map(selected.map(object => [object.id, object]));
         const resolved = new Map(selectedById);
+        const commands: EditorCommand[] = [];
+        for (const rawOperation of presetOperations) {
+            const operation = rawOperation as ModelOperation;
+            const presetType = operation.objectType === "tree" &&
+                !/\b(?:ASCII|monospace)\b|[├└│]/i.test(instruction)
+                ? "hierarchy" : operation.objectType as PresetType;
+            if (selected.length === 0) validateTripLength(instruction, presetType, operation);
+            const preset = buildPreset(presetType, operation, viewport, occupied);
+            if (operation.ref !== undefined) {
+                if (typeof operation.ref !== "string" || !operation.ref.trim() || resolved.has(operation.ref)) {
+                    throw appError(AppErrorCode.INVALID_INPUT, { details: "Gemini used an invalid or duplicate reference" });
+                }
+                resolved.set(operation.ref, preset.primary);
+            }
+            for (const [ref, object] of preset.refs) {
+                if (!ref.trim() || resolved.has(ref)) {
+                    throw appError(AppErrorCode.INVALID_INPUT, { details: "Gemini used an invalid or duplicate reference" });
+                }
+                resolved.set(ref, object);
+            }
+            commands.push(...preset.commands);
+            if (commands.length > MAX_AI_COMMANDS) throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "Preset exceeds the board object limit. Request fewer items.",
+            });
+        }
         const headingCount = selected.length === 0 ? operations.filter((rawOperation: unknown) => {
             const operation = rawOperation as ModelOperation;
             return operation?.action === "create" && operation.objectType === "text";
@@ -365,9 +599,10 @@ export class AiBoardService {
         });
         const layoutSlots = illustrationMode ? [] : planLayout(layoutViewport, occupied, layoutRequests, hasConnectors);
         if (!layoutSlots) {
-            throw appError(AppErrorCode.INVALID_INPUT, { details: "Not enough visible space for this layout. Zoom out and try again." });
+            throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "Not enough free space for this layout. Pan to a clearer area or request fewer objects.",
+            });
         }
-        const commands: EditorCommand[] = [];
         const connectors: ModelOperation[] = [];
         let headingIndex = 0;
         for (const rawOperation of operations) {
@@ -376,6 +611,7 @@ export class AiBoardService {
                 (operation.action !== "create" && operation.action !== "update" && operation.action !== "connect")) {
                 throw appError(AppErrorCode.INVALID_INPUT, { details: "Gemini proposed an unsupported action" });
             }
+            if (PRESET_TYPES.includes(operation.objectType as PresetType)) continue;
             if (operation.action === "connect" || (operation.action === "create" &&
                 (operation.objectType === "connector" || (operation.objectType === "arrow" && operation.fromRef && operation.toRef)))) {
                 if (operation.objectType !== "connector" && operation.objectType !== "arrow") {
@@ -470,7 +706,7 @@ export class AiBoardService {
             const created = commands.flatMap(command => command.type === "createBoardObject" ? [command.boardObject] : []);
             const fitted = fitIllustration(created, viewport, occupied);
             if (!fitted) throw appError(AppErrorCode.INVALID_INPUT, {
-                details: "Not enough visible space for this illustration. Zoom out and try again.",
+                details: "Not enough free space for this illustration. Pan to a clearer area and try again.",
             });
             const byId = new Map(fitted.map(object => [object.id, object]));
             for (let index = 0; index < commands.length; index++) {
@@ -500,7 +736,7 @@ export class AiBoardService {
                 { type: "createBoardObject", boardObject: makeConnectorLabel(arrow, label, viewport, occupied) },
             ] : [{ type: "createBoardObject", boardObject: connector }];
         });
-        if (connectorCommands.length + commands.length > 80) {
+        if (connectorCommands.length + commands.length > MAX_AI_COMMANDS) {
             throw appError(AppErrorCode.INVALID_INPUT, { details: "Gemini proposed too many board objects" });
         }
         return { summary, commands: [...connectorCommands, ...commands], sourceObjects: structuredClone(selected) };

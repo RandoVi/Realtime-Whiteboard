@@ -25,6 +25,12 @@ export function validateTextbox(data: BoardObjectDTO): BoardObject {
         );
     }
 
+    if ((data.stroke === undefined) !== (data.strokeWidth === undefined) ||
+        (data.strokeWidth !== undefined && (!Number.isFinite(data.strokeWidth) ||
+            data.strokeWidth < 0 || data.strokeWidth > 50))) {
+        throw new BadRequestException("Invalid textbox border");
+    }
+
     return {
         id: data.id,
         type: "textbox",
@@ -38,6 +44,8 @@ export function validateTextbox(data: BoardObjectDTO): BoardObject {
         fontSize: data.fontSize,
         fontFamily: data.fontFamily,
         fontWeight: data.fontWeight,
-        background: data.background
+        background: data.background,
+        ...(data.stroke !== undefined ? { stroke: data.stroke } : {}),
+        ...(data.strokeWidth !== undefined ? { strokeWidth: data.strokeWidth } : {}),
     };
 }

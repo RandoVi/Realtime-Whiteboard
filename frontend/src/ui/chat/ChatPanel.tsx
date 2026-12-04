@@ -18,6 +18,7 @@ type Props = {
   aiBusy: boolean;
   aiError: string;
   onAiPrompt: (instruction: string) => Promise<boolean>;
+  onFocusProposal: () => void;
   onAcceptProposal: () => void;
   onRejectProposal: () => void;
   members: BoardMember[];
@@ -25,7 +26,7 @@ type Props = {
   onSend: (text: string) => Promise<void>;
 };
 
-export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposal, aiBusy, aiError, onAiPrompt, onAcceptProposal, onRejectProposal, members, currentUserId, onSend }: Props) {
+export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposal, aiBusy, aiError, onAiPrompt, onFocusProposal, onAcceptProposal, onRejectProposal, members, currentUserId, onSend }: Props) {
   const [tab, setTab] = useState<ChatTab>("board");
   const [aiMode, setAiMode] = useState<AiMode>("build");
   const [size, setSize] = useState({ width: 340, height: 400 });
@@ -50,10 +51,10 @@ export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposa
   }, [open, tab, aiMode]);
 
   useEffect(() => {
-    if (open && tab === "board" && messagesRef.current) {
+    if (open && messagesRef.current) {
       messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
     }
-  }, [open, tab, messages.length]);
+  }, [open, tab, aiMode, messages.length, aiMessages.length]);
 
   const sendMessage = async () => {
     const text = draft.trim();
@@ -224,7 +225,7 @@ export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposa
               </div>
             )
           ) : aiMode === "build" && aiMessages.length ? (
-            <div className="chat-panel-messages" role="log" aria-label="AI Build messages">
+            <div className="chat-panel-messages" ref={messagesRef} role="log" aria-label="AI Build messages" aria-live="polite">
               {aiMessages.map(message => (
                 <div className={`chat-panel-ai-message${message.role === "user" ? " chat-panel-ai-message-own" : ""}`} key={message.id}>
                   <strong>{message.role === "user" ? "You" : "AI"}</strong>
@@ -297,6 +298,7 @@ export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposa
                 <span>{proposal.summary}</span>
                 <small>{proposal.commands.length} board change{proposal.commands.length === 1 ? "" : "s"}</small>
                 <div className="chat-panel-ai-actions">
+                  <button type="button" onClick={onFocusProposal}>View preview</button>
                   <button type="button" onClick={onRejectProposal}>Reject</button>
                   <button type="button" onClick={onAcceptProposal}>Accept</button>
                 </div>

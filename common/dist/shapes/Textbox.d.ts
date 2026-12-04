@@ -12,5 +12,7 @@ export type Textbox = {
     fontWeight: number;
     fill: string;
     background: string;
+    stroke?: string;
+    strokeWidth?: number;
 };
 //# sourceMappingURL=Textbox.d.ts.map

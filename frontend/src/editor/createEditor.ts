@@ -185,6 +185,7 @@ export function createEditor({
         boardObjectId: object.id,
         updates: {
           [property]: value,
+          ...(property === "text" && object.type === "text" ? { runs: [] } : {}),
         },
       });
     };

@@ -166,7 +166,10 @@ export function fitIllustration(objects: BoardObject[], viewport: AiViewport,
         if ("width" in object && "height" in object) {
             const sized = { ...base, width: object.width * scale, height: object.height * scale };
             if (object.type === "text" || object.type === "textbox") {
-                return { ...sized, fontSize: Math.max(10, object.fontSize * scale) };
+                return { ...sized, fontSize: Math.max(10, object.fontSize * scale),
+                    ...(object.type === "text" && object.runs ? { runs: object.runs.map(run => ({
+                        ...run, ...(run.fontSize ? { fontSize: Math.max(10, run.fontSize * scale) } : {}),
+                    })) } : {}) };
             }
             return sized as BoardObject;
         }
@@ -234,7 +237,10 @@ export function makeShapeLabel(shape: Rectangle | Circle | Triangle, label: stri
 export function makeConnectorLabel(arrow: Arrow, label: string, viewport: AiViewport,
     occupied: LayoutBox[]): CanvasText {
     const width = Math.max(100, Math.min(160, arrow.width));
-    const height = 36;
+    const charactersPerLine = Math.max(1, Math.floor((width - 24) / (14 * 0.68)));
+    const lines = label.split("\n").reduce((total, part) =>
+        total + Math.max(1, Math.ceil(part.length / charactersPerLine)), 0);
+    const height = Math.max(48, 28 + lines * 20);
     const centerX = arrow.x + arrow.width / 2;
     const centerY = arrow.y + arrow.height / 2;
     const direction = arrow.rotation + Math.PI;

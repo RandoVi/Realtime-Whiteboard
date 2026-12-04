@@ -8,6 +8,48 @@ export type AiProposal = {
   sourceObjects: BoardObject[];
 };
 
+export function describeAiChanges(proposal: AiProposal): string {
+  const created = new Map<string, number>();
+  const updated = new Set<string>();
+  const content = new Set<string>();
+  const addContent = (value: string) => {
+    const normalized = value.replace(/\s+/g, " ").trim();
+    if (normalized) content.add(normalized.length > 120 ? `${normalized.slice(0, 117)}…` : normalized);
+  };
+  for (const command of proposal.commands) {
+    if (command.type === "createBoardObject") {
+      const type = command.boardObject.type;
+      created.set(type, (created.get(type) ?? 0) + 1);
+      if ("text" in command.boardObject && typeof command.boardObject.text === "string") {
+        addContent(command.boardObject.text);
+      }
+    } else if (command.type === "updateBoardObject") {
+      updated.add(command.boardObjectId);
+      if ("text" in command.updates && typeof command.updates.text === "string") {
+        addContent(command.updates.text);
+      }
+    }
+  }
+  const labels: Record<string, string> = {
+    text: "text object", textbox: "sticky note", stroke: "drawing",
+  };
+  const parts: string[] = [];
+  if (created.size) {
+    const details = [...created].map(([type, count]) => {
+      const name = labels[type] ?? type;
+      return `${count} ${name}${count === 1 ? "" : "s"}`;
+    });
+    parts.push(`Created ${details.join(", ")}`);
+  }
+  if (updated.size) parts.push(`Updated ${updated.size} existing object${updated.size === 1 ? "" : "s"}`);
+  const overview = parts.join("; ") || `${proposal.commands.length} board changes`;
+  const excerpts = [...content];
+  if (!excerpts.length) return overview;
+  const shown = excerpts.slice(0, 12).map(value => JSON.stringify(value)).join(", ");
+  const remaining = excerpts.length - 12;
+  return `${overview}\nContent: ${shown}${remaining > 0 ? `, and ${remaining} more text items` : ""}`;
+}
+
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   if (value && typeof value === "object") {

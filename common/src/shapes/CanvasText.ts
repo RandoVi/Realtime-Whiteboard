@@ -1,3 +1,14 @@
+export type TextStyleRun = {
+    start: number;
+    end: number;
+    fill?: string;
+    fontFamily?: string;
+    fontSize?: number;
+    fontWeight?: number;
+    fontStyle?: "normal" | "italic";
+    textDecoration?: "none" | "underline";
+};
+
 export type CanvasText = {
     id: string;
     type: "text";
@@ -14,6 +25,13 @@ export type CanvasText = {
     fontSize: number;
     fontFamily: string;
     fontWeight: number;
+    fontStyle?: "normal" | "italic";
+    textDecoration?: "none" | "underline";
+    textAlign?: "left" | "center";
+    runs?: TextStyleRun[];
+    background?: string;
+    stroke?: string;
+    strokeWidth?: number;
 
     fill: string;
 }

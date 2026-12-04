@@ -7,7 +7,7 @@ export type Camera = {
   offsetY: number
 }
 
-export const MIN_ZOOM = 0.1
+export const MIN_ZOOM = 0.02
 export const MAX_ZOOM = 10
 export const ZOOM_SENSITIVITY = 0.0015
 

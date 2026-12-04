@@ -4,6 +4,13 @@ import type { CanvasText } from "@common/shapes/CanvasText";
 import type { CanvasInteractionContext } from "../CanvasInteractionContext";
 
 import { TEXT_LINE_HEIGHT } from "../../objects/text/textConstants";
+import { getMinimumTextSize } from "../../objects/getMinimumTextSize";
+import { clearStyleOverrides, fillRichTextEditor, readRichTextEditor, styleAtSelection, styleSelectedText } from "./richText";
+import "./richTextToolbar.css";
+
+function fontLabel(family: string): string {
+    return (family.split(",")[0] ?? family).replace(/^['"]|['"]$/g, "").trim().slice(0, 24);
+}
 
 type EditableTextObject = Textbox | CanvasText;
 
@@ -28,6 +35,9 @@ export function startTextEditing({
     } = context;
 
     const editorElement = document.createElement("div");
+    const toolbar = object.type === "text" ? document.createElement("div") : null;
+    let currentObject: EditableTextObject = object;
+    let selectedRange: Range | null = null;
 
     /*
      * ------------------------------------------------
@@ -39,15 +49,15 @@ export function startTextEditing({
         const camera = cameraRef.current;
 
         const screenX =
-            object.x * camera.scale +
+            currentObject.x * camera.scale +
             camera.offsetX;
 
         const screenY =
-            object.y * camera.scale +
+            currentObject.y * camera.scale +
             camera.offsetY;
 
         const screenWidth =
-            object.width * camera.scale;
+            currentObject.width * camera.scale;
 
         editorElement.style.left =
             `${screenX}px`;
@@ -59,24 +69,49 @@ export function startTextEditing({
             `${screenWidth}px`;
 
         editorElement.style.fontSize =
-            `${object.fontSize * camera.scale}px`;
+            `${currentObject.fontSize * camera.scale}px`;
 
         editorElement.style.borderRadius =
-            object.type === "textbox"
+            currentObject.type === "textbox"
                 ? `${6 * camera.scale}px`
                 : "0";
 
+        if (currentObject.stroke && currentObject.strokeWidth) {
+            editorElement.style.border = `${currentObject.strokeWidth * camera.scale}px solid ${currentObject.stroke}`;
+        } else {
+            editorElement.style.border = "none";
+        }
+
         editorElement.style.height =
-            `${object.height * camera.scale}px`;
+            `${currentObject.height * camera.scale}px`;
 
         editorElement.style.padding =
             `${12 * camera.scale}px`;
 
+        editorElement.style.display = currentObject.type === "text" && currentObject.runs?.length
+            ? "block" : "flex";
+
+        if (currentObject.type === "text" && currentObject.runs?.length) {
+            const textHeight = getMinimumTextSize(currentObject, currentObject.width).height - 28;
+            editorElement.style.paddingTop =
+                `${Math.max(0, (currentObject.height - textHeight) / 2) * camera.scale}px`;
+            editorElement.style.display = "block";
+        }
+
         editorElement.style.transform =
-            `rotate(${object.rotation}rad)`;
+            `rotate(${currentObject.rotation}rad)`;
 
         editorElement.style.transformOrigin =
             "center center";
+
+        if (toolbar) {
+            const availableWidth = canvas.parentElement?.clientWidth ?? window.innerWidth;
+            toolbar.style.left = `${Math.max(4, Math.min(screenX, availableWidth - toolbar.offsetWidth - 4))}px`;
+            toolbar.style.top = `${Math.max(4, screenY - toolbar.offsetHeight - 8)}px`;
+            editorElement.querySelectorAll<HTMLElement>("span[data-font-size]").forEach(span => {
+                span.style.fontSize = `${Number(span.dataset.fontSize) * camera.scale}px`;
+            });
+        }
     };
 
     /*
@@ -100,7 +135,8 @@ export function startTextEditing({
 
     editorElement.spellcheck = false;
 
-    editorElement.textContent = object.text;
+    if (object.type === "text") fillRichTextEditor(editorElement, object);
+    else editorElement.textContent = object.text;
 
     editorElement.style.position = "absolute";
 
@@ -108,7 +144,8 @@ export function startTextEditing({
 
     editorElement.style.margin = "0";
 
-    editorElement.style.border = "none";
+    editorElement.style.border = object.stroke && object.strokeWidth
+        ? `${object.strokeWidth * cameraRef.current.scale}px solid ${object.stroke}` : "none";
 
     editorElement.style.outline = "none";
 
@@ -124,8 +161,7 @@ export function startTextEditing({
         editorElement.style.background =
             object.background;
     } else {
-        editorElement.style.background =
-            "transparent";
+        editorElement.style.background = object.background ?? "transparent";
     }
 
     /*
@@ -142,6 +178,9 @@ export function startTextEditing({
     editorElement.style.fontWeight =
         `${object.fontWeight}`;
 
+    if (object.type === "text") editorElement.style.fontStyle = object.fontStyle ?? "normal";
+    if (object.type === "text") editorElement.style.textDecoration = object.textDecoration ?? "none";
+
     editorElement.style.lineHeight =
         `${TEXT_LINE_HEIGHT}`;
 
@@ -151,13 +190,13 @@ export function startTextEditing({
      * ------------------------------------------------
      */
 
-    editorElement.style.display = "flex";
+    editorElement.style.display = object.type === "text" && object.runs?.length ? "block" : "flex";
 
     editorElement.style.alignItems = "center";
 
     editorElement.style.justifyContent = "center";
 
-    editorElement.style.textAlign = "center";
+    editorElement.style.textAlign = object.type === "text" && object.textAlign === "left" ? "left" : "center";
 
     /*
      * ------------------------------------------------
@@ -189,6 +228,144 @@ export function startTextEditing({
     }
 
     parent.appendChild(editorElement);
+
+    if (toolbar) {
+        toolbar.className = "rich-text-toolbar";
+        const hint = document.createElement("span");
+        hint.className = "rich-text-toolbar-hint";
+        hint.textContent = "All text";
+        const bold = document.createElement("button");
+        bold.type = "button";
+        bold.textContent = "B";
+        bold.title = "Bold text";
+        bold.setAttribute("aria-label", "Bold text");
+        bold.style.fontWeight = "700";
+        const italic = document.createElement("button");
+        italic.type = "button";
+        italic.textContent = "I";
+        italic.title = "Italic text";
+        italic.setAttribute("aria-label", "Italic text");
+        italic.style.fontStyle = "italic";
+        const underline = document.createElement("button");
+        underline.type = "button";
+        underline.textContent = "U";
+        underline.title = "Underline text";
+        underline.setAttribute("aria-label", "Underline text");
+        underline.style.textDecoration = "underline";
+        const color = document.createElement("input");
+        color.type = "color";
+        color.title = "Text color";
+        color.setAttribute("aria-label", "Text color");
+        color.value = object.fill;
+        const font = document.createElement("select");
+        font.className = "rich-text-toolbar-font";
+        font.title = "Text font";
+        font.setAttribute("aria-label", "Text font");
+        const fonts = ["monospace", "Arial", "Inter", "Georgia", "Verdana", "Times New Roman",
+            "Playpen Sans", "Elms Sans", "Story Script", "Kranky"];
+        for (const name of fonts) {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = fontLabel(name);
+            font.appendChild(option);
+        }
+        if (!fonts.includes(object.fontFamily)) {
+            const option = document.createElement("option");
+            option.value = object.fontFamily;
+            option.textContent = fontLabel(object.fontFamily);
+            font.appendChild(option);
+        }
+        font.value = object.fontFamily;
+        const size = document.createElement("input");
+        size.className = "rich-text-toolbar-size";
+        size.type = "number";
+        size.title = "Text size";
+        size.setAttribute("aria-label", "Text size");
+        size.min = "1";
+        size.max = "256";
+        size.value = String(Math.round(object.fontSize));
+        const captureRange = () => {
+            const selection = window.getSelection();
+            if (selection?.rangeCount) {
+                const range = selection.getRangeAt(0);
+                if (!editorElement.contains(range.commonAncestorContainer)) return;
+                selectedRange = range.collapsed ? null : range.cloneRange();
+            }
+            hint.textContent = selectedRange ? "Selected text" : "All text";
+            const base = currentObject as CanvasText;
+            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
+            bold.setAttribute("aria-pressed", String((current.fontWeight ?? base.fontWeight) >= 600));
+            italic.setAttribute("aria-pressed", String((current.fontStyle ?? base.fontStyle) === "italic"));
+            underline.setAttribute("aria-pressed", String(
+                (current.textDecoration ?? base.textDecoration) === "underline"));
+            const selectedColor = current.fill ?? base.fill;
+            if (/^#[0-9a-f]{6}$/i.test(selectedColor)) color.value = selectedColor;
+            const selectedFont = current.fontFamily ?? base.fontFamily;
+            if (![...font.options].some(option => option.value === selectedFont)) {
+                const option = document.createElement("option");
+                option.value = selectedFont;
+                option.textContent = fontLabel(selectedFont);
+                font.appendChild(option);
+            }
+            font.value = selectedFont;
+            size.value = String(Math.round(current.fontSize ?? base.fontSize));
+        };
+        const apply = (style: { fill?: string; fontFamily?: string; fontSize?: number;
+            fontWeight?: number; fontStyle?: "normal" | "italic";
+            textDecoration?: "none" | "underline" }) => {
+            const range = selectedRange;
+            if (range) {
+                selectedRange = styleSelectedText(editorElement, range, style);
+                if (!selectedRange) return;
+            } else {
+                clearStyleOverrides(editorElement, style);
+                if (style.fill !== undefined) editorElement.style.color = style.fill;
+                if (style.fontFamily !== undefined) editorElement.style.fontFamily = style.fontFamily;
+                if (style.fontSize !== undefined) {
+                    editorElement.style.fontSize = `${style.fontSize * cameraRef.current.scale}px`;
+                }
+                if (style.fontWeight !== undefined) editorElement.style.fontWeight = String(style.fontWeight);
+                if (style.fontStyle !== undefined) editorElement.style.fontStyle = style.fontStyle;
+                if (style.textDecoration !== undefined) editorElement.style.textDecoration = style.textDecoration;
+            }
+            const updated = readRichTextEditor(editorElement);
+            editor.execute({ type: "updateBoardObject", boardObjectId: object.id,
+                updates: { text: updated.text, runs: updated.runs, ...(!range ? style : {}) } });
+            const latest = editor.getSelectedObject();
+            if (latest?.type === "text") currentObject = latest;
+            updateEditorPosition();
+            requestRender();
+        };
+        toolbar.addEventListener("pointerdown", captureRange);
+        editorElement.addEventListener("mouseup", captureRange);
+        editorElement.addEventListener("keyup", captureRange);
+        bold.addEventListener("click", () => {
+            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
+            const weight = current.fontWeight ?? (currentObject as CanvasText).fontWeight;
+            apply({ fontWeight: weight >= 600 ? 400 : 700 });
+            bold.setAttribute("aria-pressed", String(weight < 600));
+        });
+        italic.addEventListener("click", () => {
+            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
+            const italicized = (current.fontStyle ?? (currentObject as CanvasText).fontStyle) === "italic";
+            apply({ fontStyle: italicized ? "normal" : "italic" });
+            italic.setAttribute("aria-pressed", String(!italicized));
+        });
+        underline.addEventListener("click", () => {
+            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
+            const underlined = (current.textDecoration ?? (currentObject as CanvasText).textDecoration) === "underline";
+            apply({ textDecoration: underlined ? "none" : "underline" });
+            underline.setAttribute("aria-pressed", String(!underlined));
+        });
+        color.addEventListener("input", () => apply({ fill: color.value }));
+        font.addEventListener("change", () => apply({ fontFamily: font.value }));
+        size.addEventListener("change", () => {
+            const value = Number(size.value);
+            if (Number.isFinite(value) && value >= 1 && value <= 256) apply({ fontSize: value });
+        });
+        toolbar.append(hint, bold, italic, underline, color, font, size);
+        parent.appendChild(toolbar);
+    }
 
     /*
      * Apply initial camera-dependent styles.
@@ -262,6 +439,7 @@ export function startTextEditing({
         finished = true;
 
         editorElement.remove();
+        toolbar?.remove();
 
         textEditorRef.current = null;
 
@@ -283,16 +461,20 @@ export function startTextEditing({
     editorElement.addEventListener(
         "input",
         () => {
-            const text =
-                editorElement.textContent ?? "";
+            const updated = object.type === "text" ? readRichTextEditor(editorElement)
+                : { text: editorElement.textContent ?? "", runs: [] };
 
             editor.execute({
                 type: "updateBoardObject",
                 boardObjectId: object.id,
                 updates: {
-                    text,
+                    text: updated.text,
+                    ...(object.type === "text" ? { runs: updated.runs } : {}),
                 },
             });
+
+            const latest = editor.getSelectedObject();
+            if (latest?.type === object.type) currentObject = latest;
 
             /*
              * The document is already updated synchronously by
@@ -319,19 +501,50 @@ export function startTextEditing({
         (event) => {
             if (event.key === "Escape") {
                 event.preventDefault();
+                event.stopPropagation();
 
                 editor.execute({
                     type: "updateBoardObject",
                     boardObjectId: object.id,
                     updates: {
                         text: initialText,
+                        ...(object.type === "text" ? {
+                            runs: object.runs ?? [],
+                            fill: object.fill,
+                            fontFamily: object.fontFamily,
+                            fontSize: object.fontSize,
+                            fontWeight: object.fontWeight,
+                            fontStyle: object.fontStyle ?? "normal",
+                            textDecoration: object.textDecoration ?? "none",
+                        } : {}),
                         width: initialWidth,
                         height: initialHeight,
                     },
                 });
 
+                const latest = editor.getSelectedObject();
+                if (latest?.type === object.type) currentObject = latest;
+
                 cleanup();
 
+                return;
+            }
+
+            if (object.type === "text" && event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                const selection = window.getSelection();
+                if (selection?.rangeCount) {
+                    const range = selection.getRangeAt(0);
+                    range.deleteContents();
+                    const newline = document.createTextNode("\n");
+                    range.insertNode(newline);
+                    range.setStartAfter(newline);
+                    range.collapse(true);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    editorElement.dispatchEvent(new Event("input"));
+                }
                 return;
             }
 
@@ -344,6 +557,22 @@ export function startTextEditing({
         },
     );
 
+    if (object.type === "text") editorElement.addEventListener("paste", event => {
+        event.preventDefault();
+        const value = event.clipboardData?.getData("text/plain") ?? "";
+        const selection = window.getSelection();
+        if (!selection?.rangeCount) return;
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        const node = document.createTextNode(value);
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        editorElement.dispatchEvent(new Event("input"));
+    });
+
     /*
      * ------------------------------------------------
      * Finish editing when focus leaves the editor.
@@ -352,8 +581,20 @@ export function startTextEditing({
 
     editorElement.addEventListener(
         "blur",
-        () => {
-            cleanup();
+        (event) => {
+            if (toolbar?.contains(event.relatedTarget as Node | null)) return;
+            setTimeout(() => {
+                if (toolbar?.contains(document.activeElement) || editorElement.contains(document.activeElement)) return;
+                cleanup();
+            }, 0);
         },
     );
+    toolbar?.addEventListener("focusout", event => {
+        if (toolbar.contains(event.relatedTarget as Node | null) ||
+            editorElement.contains(event.relatedTarget as Node | null)) return;
+        setTimeout(() => {
+            if (toolbar.contains(document.activeElement) || editorElement.contains(document.activeElement)) return;
+            cleanup();
+        }, 0);
+    });
 }

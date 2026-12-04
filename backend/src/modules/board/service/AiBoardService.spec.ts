@@ -2,6 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AiBoardService } from "./AiBoardService";
+import { exampleExtensiveFamily } from "./AiExtendedFamilyExample";
 import { visualBox } from "./AiLayout";
 import type { BoardObject } from "@whiteboard/common";
 
@@ -45,6 +46,806 @@ test("AI creates without receiving board objects when selection is empty", async
             assert.equal(proposal.commands[0].boardObject.type, "text");
             assert.equal(proposal.commands[0].boardObject.id.length > 0, true);
         }
+    });
+});
+
+test("selected large mind map gains empty branches above and below its center", async () => {
+    const root: BoardObject = { id: "root", type: "text", x: 1800, y: 1800,
+        width: 300, height: 100, rotation: 0, text: "Technology Startup",
+        fontSize: 25, fontFamily: "Arial", fontWeight: 700, fill: "#1E3A5F",
+        background: "#FFF8F1", stroke: "#1E3A5F", strokeWidth: 3 };
+    const labels: BoardObject[] = Array.from({ length: 56 }, (_, index) => ({
+        ...root, id: `label-${index}`, x: index % 2 ? 3000 : 600,
+        y: 100 + index * 64, width: 240, height: 70, text: `Topic ${index}`,
+        fontSize: index < 8 ? 21 : 18, strokeWidth: 2,
+    }));
+    const connectors: BoardObject[] = Array.from({ length: 8 }, (_, index) => ({
+        id: `line-${index}`, type: "stroke", stroke: "#F97316", strokeWidth: 3,
+        points: [{ x: 1800, y: 1850 }, { x: 600, y: 200 + index * 100 }],
+    }));
+    const selected = [root, ...labels, ...connectors];
+    assert.equal(selected.length, 65);
+    const proposal = await new AiBoardService().propose(
+        "Add 2 main branches that are empty, one vertically up other one vertically down from mid area.",
+        selected, { x: 0, y: 0, width: 4000, height: 4000 }, selected);
+    const created = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    assert.equal(created.length, 4);
+    const nodes = created.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    assert.equal(nodes.length, 2);
+    assert.ok(nodes.every(node => node.text === "" && node.x + node.width / 2 === root.x + root.width / 2));
+    assert.ok(nodes.some(node => node.y + node.height < root.y));
+    assert.ok(nodes.some(node => node.y > root.y + root.height));
+    assert.equal(created.filter(object => object.type === "stroke").length, 2);
+    assert.equal(proposal.sourceObjects.length, 65);
+});
+
+test("large selected strokes are summarized before sending board context to the model", async () => {
+    const stroke: BoardObject = { id: "long-stroke", type: "stroke", stroke: "#F97316",
+        strokeWidth: 3, points: Array.from({ length: 3000 }, (_, index) =>
+            ({ x: index, y: index % 20 })) };
+    await withModelOutput({ summary: "Added a note", operations: [{
+        action: "create", objectType: "text", text: "Note", x: 200, y: 200,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Add a note", [stroke],
+            { x: 0, y: 0, width: 4000, height: 1000 }, [stroke]);
+        assert.equal(proposal.commands.length, 1);
+    }, request => {
+        const prompt = String((request.contents as { parts: { text: string }[] }[])[0]?.parts[0]?.text);
+        assert.match(prompt, /"bounds":\{"x":0,"y":0,"width":2999,"height":19\}/);
+        assert.ok(!prompt.includes('"points"'));
+    });
+});
+
+test("table preset expands a seven-day itinerary into aligned rows and a total", async () => {
+    const columns = ["Day", "City", "Activities", "Transportation", "Estimated Cost"];
+    const rows = Array.from({ length: 7 }, (_, index) => [
+        String(index + 1), ["Tallinn", "Riga", "Warsaw", "Berlin"][Math.min(index, 3)]!,
+        "Old Town and local sights", "Bus or train", "Approx. €100",
+    ]);
+    await withModelOutput({ summary: "Seven-day plan", operations: [{
+        action: "create", objectType: "table", title: "Europe trip", columns, rows,
+        footer: ["Total", "", "", "", "Approx. €700"],
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a seven-day travel plan in a table", [],
+            { x: 0, y: 0, width: 2000, height: 1200 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "rectangle").length, 9);
+        assert.equal(objects.filter(object => object.type === "text").length, 46);
+        assert.ok(objects.some(object => object.type === "text" && object.text === "Approx. €700"));
+        const header = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+            object.type === "text" && columns.includes(object.text));
+        assert.equal(header.length, 5);
+        assert.ok(header.every(object => object.y === header[0]?.y));
+        assert.ok(header[0] && header[4] && header[0].x < header[4].x);
+        for (const object of objects) {
+            const box = visualBox(object)!;
+            assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 2000 && box.y + box.height <= 1200);
+        }
+    });
+});
+
+test("timeline preset expands events into cards, nodes and one spine", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "timeline", title: "Trip days",
+        items: [
+            { when: "Day 1", label: "Tallinn", detail: "Explore the old town" },
+            { when: "Day 2", label: "Riga", detail: "Take the bus" },
+            { when: "Day 3", label: "Warsaw", detail: "Visit museums" },
+        ],
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Make a trip timeline", [],
+            { x: 0, y: 0, width: 2000, height: 1200 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "rectangle").length, 3);
+        assert.equal(objects.filter(object => object.type === "circle").length, 3);
+        const spine = objects.find(object => object.type === "stroke");
+        assert.ok(spine?.type === "stroke");
+        assert.equal(spine.points.length, 3);
+        assert.ok(spine.points[0]!.y < spine.points[2]!.y);
+    });
+});
+
+test("route preset expands stops and legs into short editable strokes", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "route", title: "Baltic route",
+        stops: ["Tallinn", "Riga", "Warsaw", "Berlin"].map(label => ({ label })),
+        legs: [
+            { mode: "Bus", duration: "Approx. 4 h" },
+            { mode: "Bus", duration: "Approx. 9 h" },
+            { mode: "Train", duration: "Approx. 6 h" },
+        ],
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a route map", [],
+            { x: 0, y: 0, width: 2000, height: 1200 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "rectangle").length, 4);
+        assert.equal(objects.filter(object => object.type === "stroke").length, 3);
+        assert.equal(objects.filter(object => object.type === "arrow").length, 0);
+        assert.ok(objects.some(object => object.type === "text" && object.text.includes("Approx. 4 h")));
+    });
+});
+
+test("14-day Estonia route keeps one distinct place per day across rows", async () => {
+    const places = ["Tallinn", "Tartu", "Pärnu", "Narva", "Haapsalu", "Viljandi",
+        "Rakvere", "Kuressaare", "Valga", "Võru", "Paide", "Jõhvi", "Elva", "Kärdla"];
+    const stops = places.map((place, index) => ({ label: `Day ${index + 1} — ${place}` }));
+    const legs = Array.from({ length: 13 }, () => ({ mode: "Transit" }));
+    await withModelOutput({ summary: "14 places in Estonia", operations: [{
+        action: "create", objectType: "route", title: "14-day Estonia trip", stops, legs,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose(
+            "Create a 14 day travel plan in Estonia, every day a new place", [],
+            { x: 0, y: 0, width: 3200, height: 3500 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        const cards = objects.filter((object): object is Extract<BoardObject, { type: "rectangle" }> =>
+            object.type === "rectangle");
+        assert.equal(cards.length, 14);
+        assert.equal(objects.filter(object => object.type === "stroke").length, 13);
+        assert.ok(objects.some(object => object.type === "text" && object.text === "Day 14 — Kärdla"));
+        assert.ok(cards[0]!.y < cards[5]!.y && cards[5]!.y === cards[9]!.y);
+        const legLabels = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+            object.type === "text" && object.text === "Transit");
+        assert.equal(legLabels.length, 13);
+        for (let first = 0; first < cards.length; first++) {
+            const a = visualBox(cards[first]!)!;
+            assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= 3200 && a.y + a.height <= 3500);
+            for (const label of legLabels) {
+                const b = visualBox(label)!;
+                assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                    a.y + a.height <= b.y || b.y + b.height <= a.y);
+            }
+            for (let second = first + 1; second < cards.length; second++) {
+                const b = visualBox(cards[second]!)!;
+                assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                    a.y + a.height <= b.y || b.y + b.height <= a.y);
+            }
+        }
+    });
+});
+
+test("14-day route rejects missing or repeated places", async () => {
+    const instruction = "Create a 14 day travel plan in Estonia, every day a new place";
+    for (const labels of [
+        Array.from({ length: 13 }, (_, index) => `Day ${index + 1} — Place ${index + 1}`),
+        Array.from({ length: 14 }, (_, index) =>
+            `Day ${index + 1} — Place ${index === 13 ? 1 : index + 1}`),
+    ]) {
+        await withModelOutput({ operations: [{ action: "create", objectType: "route",
+            stops: labels.map(label => ({ label })),
+            legs: Array.from({ length: labels.length - 1 }, () => ({ mode: "Transit" })),
+        }] }, async () => {
+            await assert.rejects(new AiBoardService().propose(instruction, [],
+                { x: 0, y: 0, width: 3200, height: 3500 }), /Invalid input/);
+        });
+    }
+});
+
+test("long table and timeline presets retain all 14 days", async () => {
+    const rows = Array.from({ length: 14 }, (_, index) =>
+        [`Day ${index + 1}`, `Place ${index + 1}`, "Explore", "Transit", "Approx. €80"]);
+    await withModelOutput({ operations: [{ action: "create", objectType: "table",
+        title: "Estonia", columns: ["Day", "Place", "Activity", "Transport", "Cost"], rows,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a 14 day trip table", [],
+            { x: 0, y: 0, width: 3200, height: 3500 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "rectangle").length, 15);
+        assert.ok(objects.some(object => object.type === "text" && object.text === "Day 14"));
+    });
+    await withModelOutput({ operations: [{ action: "create", objectType: "timeline",
+        title: "Estonia", items: Array.from({ length: 14 }, (_, index) =>
+            ({ when: `Day ${index + 1}`, label: `Place ${index + 1}`, detail: "Explore" })),
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a 14 day trip timeline", [],
+            { x: 0, y: 0, width: 3200, height: 3500 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "rectangle").length, 14);
+        assert.ok(objects.some(object => object.type === "text" && object.text.includes("Day 14")));
+    });
+});
+
+test("route, table and timeline presets support 30 entries", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "route",
+        stops: Array.from({ length: 30 }, (_, index) => ({ label: `Stop ${index + 1}` })),
+        legs: Array.from({ length: 29 }, () => ({ mode: "Transit" })),
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a 30 day trip route", [],
+            { x: 0, y: 0, width: 4500, height: 7000 });
+        assert.equal(proposal.commands.filter(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "rectangle").length, 30);
+    });
+    await withModelOutput({ operations: [{ action: "create", objectType: "table",
+        title: "Thirty days", columns: Array.from({ length: 8 }, (_, index) => `Column ${index + 1}`),
+        rows: Array.from({ length: 30 }, (_, index) =>
+            Array.from({ length: 8 }, (_, column) => `${index + 1}-${column + 1}`)),
+        footer: Array.from({ length: 8 }, () => "Total"),
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a 30 row table", [],
+            { x: 0, y: 0, width: 4500, height: 7000 });
+        assert.equal(proposal.commands.length, 289);
+    });
+    await withModelOutput({ operations: [{ action: "create", objectType: "timeline",
+        items: Array.from({ length: 30 }, (_, index) =>
+            ({ when: `Day ${index + 1}`, label: `Place ${index + 1}` })),
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a 30 day timeline", [],
+            { x: 0, y: 0, width: 4500, height: 7000 });
+        assert.equal(proposal.commands.filter(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "rectangle").length, 30);
+    });
+});
+
+test("table preset rejects malformed rows before returning commands", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "table",
+        columns: ["Day", "City"], rows: [["1"]],
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a table", [], viewport), /Invalid input/);
+    });
+});
+
+test("route preset rejects a missing leg instead of drawing a partial route", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "route",
+        stops: [{ label: "Tallinn" }, { label: "Riga" }, { label: "Warsaw" }],
+        legs: [{ mode: "Bus" }],
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a route map", [], viewport), /Invalid input/);
+    });
+});
+
+test("table preset rejects content that would overflow a cell", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "table",
+        columns: ["Day", "Details"], rows: [["1", "W".repeat(180)]],
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a table", [],
+            { x: 0, y: 0, width: 2000, height: 1200 }), /Invalid input/);
+    });
+});
+
+test("tree preset renders the portfolio hierarchy as one styled text object", async () => {
+    const branchNames = ["Planning", "Design", "Development", "Deployment"];
+    const root = { label: "Build Portfolio Website", children: branchNames.map(branch => ({
+        label: branch,
+        children: [1, 2, 3].map(task => ({ label: `${branch} task ${task}`,
+            children: [1, 2].map(step => ({ label: `Complete step ${step}` })) })),
+    })) };
+    await withModelOutput({ operations: [{ action: "create", objectType: "tree", root }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a hierarchical ASCII tree for a portfolio project", [],
+            { x: 0, y: 0, width: 2000, height: 1200 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.length, 1);
+        const tree = objects[0];
+        assert.ok(tree?.type === "text");
+        const lines = tree.text.split("\n");
+        assert.equal(lines.length, 41);
+        assert.equal(lines[0], "Build Portfolio Website");
+        assert.equal(lines[1], "├── Planning");
+        assert.equal(lines[2], "│   ├── Planning task 1");
+        assert.equal(lines[3], "│   │   ├── Complete step 1");
+        assert.equal(lines.at(-1), "        └── Complete step 2");
+        assert.equal(tree.fontFamily, "monospace");
+        assert.equal(tree.textAlign, "left");
+        assert.equal(tree.runs?.length, 41);
+        assert.equal(tree.runs?.[1]?.fill, "#F97316");
+    });
+});
+
+test("ASCII tree preset accepts a fifth level", async () => {
+    const root = { label: "Root", children: [{ label: "Branch", children: [{
+        label: "Task", children: [{ label: "Step", children: [{ label: "Too deep" }] }],
+    }] }] };
+    await withModelOutput({ operations: [{ action: "create", objectType: "tree", root }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create an ASCII tree", [],
+            { x: 0, y: 0, width: 12000, height: 6000 });
+        assert.equal(proposal.commands.length, 1);
+        const tree = proposal.commands[0];
+        assert.ok(tree?.type === "createBoardObject" && tree.boardObject.type === "text");
+        assert.match(tree.boardObject.text, /Too deep/);
+    });
+});
+
+test("ASCII tree preset keeps 200 nodes in one editable text object", async () => {
+    let remainingLeaves = 43;
+    const root = { label: "Root", children: Array.from({ length: 12 }, (_, branch) => ({
+        label: `Branch ${branch + 1}`,
+        children: Array.from({ length: 12 }, (_, topic) => ({
+            label: `Topic ${branch + 1}-${topic + 1}`,
+            ...(remainingLeaves-- > 0 ? { children: [{ label: "Detail" }] } : {}),
+        })),
+    })) };
+    await withModelOutput({ operations: [{ action: "create", objectType: "tree", root }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create an ASCII tree with 200 nodes", [],
+            { x: 0, y: 0, width: 12000, height: 6000 });
+        const object = proposal.commands[0];
+        assert.ok(object?.type === "createBoardObject" && object.boardObject.type === "text");
+        assert.equal(object.boardObject.text.split("\n").length, 200);
+    });
+});
+
+test("number guessing prompt builds every value from 1 to 31 as a visual binary tree", async () => {
+    const instruction = "Create a complete binary decision tree for a number guessing game. " +
+        "The game involves guessing a whole number between 1 and 31. " +
+        "Start with the entire range of possible numbers at the root. " +
+        "At every decision node, divide the remaining possible numbers into two groups as evenly as possible: " +
+        "The left branch represents the lower half. The right branch represents the upper half. " +
+        "Continue recursively until every possible number has its own individual leaf node. " +
+        "Label each decision node with the range of numbers it represents, and label every leaf node with its final number. " +
+        "The tree must be fully expanded, with no missing numbers, overlapping ranges, or skipped levels. " +
+        "Arrange the tree hierarchically from top to bottom, keeping left and right branches visually distinct. " +
+        "Do not simplify or truncate the tree.";
+    const proposal = await new AiBoardService().propose(instruction, [],
+        { x: 0, y: 0, width: 7000, height: 2500 });
+    const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const nodes = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    const links = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+        object.type === "stroke");
+    assert.equal(nodes.length, 61);
+    assert.equal(links.length, 60);
+    assert.equal(nodes[0]?.text, "1–31");
+    assert.deepEqual(nodes.map(node => node.text).filter(value => /^\d+$/.test(value))
+        .map(Number).sort((a, b) => a - b), Array.from({ length: 31 }, (_, index) => index + 1));
+    assert.ok(nodes.every(node => node.x >= 0 && node.y >= 0 &&
+        node.x + node.width <= 7000 && node.y + node.height <= 2500));
+    assert.ok(new Set(links.map(link => link.stroke)).size >= 2);
+    assert.ok(nodes.find(node => node.text === "1–16")!.x < nodes.find(node => node.text === "17–31")!.x);
+    assert.ok(nodes.filter(node => /^\d+$/.test(node.text)).every(node => node.y > nodes[0]!.y));
+    for (let first = 0; first < nodes.length; first++) {
+        const a = visualBox(nodes[first]!)!;
+        for (let second = first + 1; second < nodes.length; second++) {
+            const b = visualBox(nodes[second]!)!;
+            assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                a.y + a.height <= b.y || b.y + b.height <= a.y,
+            `Binary tree nodes ${first} and ${second} overlap`);
+        }
+    }
+});
+
+test("binary tree preset fits its supported 64-value range", async () => {
+    const proposal = await new AiBoardService().propose(
+        "Create a complete binary tree for whole numbers between 1 and 64", [],
+        { x: 0, y: 0, width: 7000, height: 2500 });
+    assert.equal(proposal.commands.length, 253);
+});
+
+test("visual hierarchy supports deeper editable trees", async () => {
+    const root = { label: "Root", children: [{ label: "Branch", children: [{
+        label: "Task", children: [{ label: "Step", children: [{ label: "Detail",
+            children: [{ label: "Leaf" }] }] }],
+    }] }] };
+    await withModelOutput({ operations: [{ action: "create", objectType: "hierarchy", root }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a visual hierarchy", [],
+            { x: 0, y: 0, width: 4500, height: 4000 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "text").length, 6);
+        assert.equal(objects.filter(object => object.type === "stroke").length, 5);
+    });
+});
+
+test("a visual tree request uses positioned nodes even if the model names the ASCII preset", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "tree",
+        root: { label: "Root", children: [{ label: "Child" }] },
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a visual tree", [],
+            { x: 0, y: 0, width: 4500, height: 4000 });
+        assert.equal(proposal.commands.length, 3);
+    });
+});
+
+test("graph preset lays out named nodes with shared directed connections", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "graph",
+        direction: "top-down",
+        nodes: [{ ref: "a", label: "Start" }, { ref: "b", label: "Option A" },
+            { ref: "c", label: "Option B" }, { ref: "d", label: "Finish" }],
+        edges: [{ from: "a", to: "b", label: "Yes" }, { from: "a", to: "c" },
+            { from: "b", to: "d" }, { from: "c", to: "d" }],
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a diagram with a split and merge", [],
+            { x: 0, y: 0, width: 4500, height: 4000 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        assert.equal(objects.filter(object => object.type === "text").length, 5);
+        assert.ok(objects.some(object => object.type === "text" && object.text === "Yes"));
+        const links = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+            object.type === "stroke");
+        assert.equal(links.length, 4);
+        assert.ok(links.every(link => link.breaks?.length === 2));
+    });
+});
+
+test("graph preset can represent a feedback loop", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "graph",
+        nodes: [{ ref: "a", label: "Draft" }, { ref: "b", label: "Review" }],
+        edges: [{ from: "a", to: "b" }, { from: "b", to: "a", label: "Revise" }],
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a review cycle diagram", [],
+            { x: 0, y: 0, width: 4500, height: 4000 });
+        assert.equal(proposal.commands.length, 5);
+        const links = proposal.commands.flatMap(command =>
+            command.type === "createBoardObject" && command.boardObject.type === "stroke"
+                ? [command.boardObject] : []);
+        assert.equal(links.length, 2);
+        assert.notEqual(links[0]!.points[1]!.y, links[1]!.points[1]!.y);
+    });
+});
+
+test("unnamed three-generation family prompt builds a connected example", async () => {
+    const proposal = await new AiBoardService().propose(
+        "Create a family tree with three generations, showing parents, children, and relationships.",
+        [], { x: 0, y: 0, width: 5000, height: 2600 });
+    const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const names = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    const links = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+        object.type === "stroke");
+    assert.equal(names.length, 17);
+    assert.equal(links.length, 5);
+    assert.ok(names.some(node => node.text === "Grandparents"));
+    assert.ok(names.some(node => node.text === "Children & cousins"));
+    assert.ok(names.find(node => node.text === "Paternal grandfather")!.y <
+        names.find(node => node.text === "Father")!.y);
+    assert.ok(names.find(node => node.text === "Father")!.y <
+        names.find(node => node.text === "Child 1")!.y);
+    assert.ok(links.some(link => (link.breaks?.length ?? 0) >= 4));
+    for (let first = 0; first < names.length; first++) {
+        const a = visualBox(names[first]!)!;
+        for (let second = first + 1; second < names.length; second++) {
+            const b = visualBox(names[second]!)!;
+            assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                a.y + a.height <= b.y || b.y + b.height <= a.y,
+            `Family nodes ${first} and ${second} overlap`);
+        }
+    }
+});
+
+test("family tree preset accepts named people and validates parent-child references", async () => {
+    const people = [
+        { ref: "a", name: "Alex", generation: 1 },
+        { ref: "b", name: "Blair", generation: 1 },
+        { ref: "c", name: "Casey", generation: 2 },
+        { ref: "d", name: "Drew", generation: 2 },
+        { ref: "e", name: "Eli", generation: 3 },
+        { ref: "f", name: "Fin", generation: 3 },
+    ];
+    const families = [
+        { parents: ["a", "b"], children: ["c"] },
+        { parents: ["c", "d"], children: ["e", "f"] },
+    ];
+    await withModelOutput({ operations: [{ action: "create", objectType: "familyTree",
+        people, families,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a family tree for Alex and Blair", [],
+            { x: 0, y: 0, width: 5000, height: 2600 });
+        assert.equal(proposal.commands.length, 11);
+    });
+    await withModelOutput({ operations: [{ action: "create", objectType: "familyTree",
+        people, families: [{ parents: ["a", "b"], children: ["missing"] }, families[1]],
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a family tree for Alex and Blair", [],
+            { x: 0, y: 0, width: 5000, height: 2600 }), /Invalid input/);
+    });
+    await withModelOutput({ operations: [{ action: "create", objectType: "familyTree",
+        people: [{ ...people[0], generation: "first" }, ...people.slice(1)], families,
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a family tree for Alex and Blair", [],
+            { x: 0, y: 0, width: 5000, height: 2600 }), /Invalid input/);
+    });
+});
+
+test("extensive fictional family expands to editable people and distinct relationships", async () => {
+    const instruction = "Create an extensive, multi-generational family tree using entirely fictional people. " +
+        "Start with an elderly founding couple and fully expand the family tree with marriages, divorces, " +
+        "half-siblings, stepchildren, adoption and younger descendants.";
+    const proposal = await new AiBoardService().propose(instruction, [],
+        { x: 0, y: 0, width: 12_000, height: 6000 });
+    const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const text = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    const people = text.filter(object => /\b\d{4}–(?:\d{4})?$/.test(object.text));
+    const lines = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+        object.type === "stroke");
+    assert.ok(people.length >= 50);
+    assert.equal(new Set(people.map(person => person.text)).size, people.length);
+    assert.ok(new Set(people.map(person => Math.round(person.y))).size >= 5);
+    assert.ok(lines.some(line => line.stroke === "#C2410C" && (line.breaks?.length ?? 0) > 0));
+    assert.ok(lines.some(line => line.stroke === "#0F766E" && (line.breaks?.length ?? 0) > 0));
+    assert.ok(lines.some(line => line.stroke === "#7C3AED" && (line.breaks?.length ?? 0) > 0));
+    for (let first = 0; first < people.length; first++) {
+        const a = visualBox(people[first]!)!;
+        for (let second = first + 1; second < people.length; second++) {
+            const b = visualBox(people[second]!)!;
+            assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                a.y + a.height <= b.y || b.y + b.height <= a.y,
+            `People ${people[first]!.text} and ${people[second]!.text} overlap`);
+        }
+    }
+});
+
+test("extensive family keeps separate sibling bars attached to each parent group", async () => {
+    const example = exampleExtensiveFamily();
+    const proposal = await new AiBoardService().propose(
+        "Create an extensive fictional multi-generational family tree", [],
+        { x: 0, y: 0, width: 12_000, height: 6000 });
+    const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const lines = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+        object.type === "stroke");
+    const texts = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    const byName = new Map(texts.map(text => [text.text.split("\n")[0], text]));
+    const byRef = new Map(example.people.map(person => [person.ref, person]));
+    const groups = new Map<string, { parents: string[]; children: string[] }>();
+    for (const link of example.parentChild) {
+        const parents = example.parentChild.filter(other => other.child === link.child &&
+            other.kind === link.kind).map(other => other.parent).sort();
+        const key = `${link.kind}:${parents.join(",")}`;
+        const group = groups.get(key) ?? { parents, children: [] };
+        if (!group.children.includes(link.child)) group.children.push(link.child);
+        groups.set(key, group);
+    }
+    const familyLines = lines.slice(example.unions.length, example.unions.length + groups.size);
+    assert.equal(familyLines.length, groups.size);
+    const bars: { y: number; left: number; right: number; index: number }[] = [];
+    for (const [index, group] of [...groups.values()].entries()) {
+        const line = familyLines[index]!;
+        for (const ref of group.parents) {
+            const parent = byName.get(byRef.get(ref)!.name)!;
+            const x = parent.x + parent.width / 2;
+            const y = parent.y + parent.height;
+            assert.ok(line.points.some(point => Math.abs(point.x - x) < 0.01 &&
+                Math.abs(point.y - y) < 0.01), `Missing line from ${parent.text}`);
+        }
+        for (let point = 0; point + 1 < line.points.length; point += 2) {
+            const a = line.points[point]!;
+            const b = line.points[point + 1]!;
+            if (Math.abs(a.y - b.y) < 0.01 && Math.abs(a.x - b.x) > 1) {
+                bars.push({ y: a.y, left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), index });
+            }
+        }
+    }
+    for (let first = 0; first < bars.length; first++) {
+        for (let second = first + 1; second < bars.length; second++) {
+            const a = bars[first]!;
+            const b = bars[second]!;
+            if (a.index === b.index || Math.abs(a.y - b.y) > 0.01) continue;
+            assert.ok(Math.max(a.left, b.left) >= Math.min(a.right, b.right) - 0.01,
+                `Separate families share a horizontal line at y=${a.y}`);
+        }
+    }
+});
+
+test("one-child family request uses four named generations from Arthur Maxwell", async () => {
+    const instruction = "create a family tree with 4 generation, each time pair has 1 child, " +
+        "dont mention what level of a parent they are, just write full name, first name and family name. " +
+        "Start with Arthur Maxwell born in 1892";
+    const proposal = await new AiBoardService().propose(instruction, [],
+        { x: 0, y: 0, width: 5000, height: 2600 });
+    const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const people = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+        object.type === "text");
+    const lines = objects.filter(object => object.type === "stroke");
+    assert.equal(people.length, 7);
+    assert.equal(lines.length, 6);
+    assert.equal(people[0]!.text, "Arthur Maxwell");
+    assert.ok(people.every(person => /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(person.text)));
+    assert.equal(new Set(people.map(person => Math.round(person.y))).size, 4);
+    assert.ok(people.every(person => !/generation|grand|parent/i.test(person.text)));
+});
+
+test("extended family repairs incidental union dates for an old founder", async () => {
+    const people = [
+        { ref: "a", name: "Arthur Maxwell", birthYear: 1892, generation: 1 },
+        { ref: "b", name: "Eleanor Maxwell", birthYear: 1894, generation: 1 },
+        { ref: "c", name: "Victor Maxwell", birthYear: 1920, generation: 2 },
+        { ref: "d", name: "Clara Maxwell", birthYear: 1922, generation: 2 },
+        { ref: "e", name: "Julian Maxwell", birthYear: 1950, generation: 3 },
+        { ref: "f", name: "Mara Maxwell", birthYear: 1951, generation: 3 },
+    ];
+    const unions = [
+        { partners: ["a", "b"], status: "married", startYear: 1905 },
+        { partners: ["c", "d"], status: "married", startYear: 1942 },
+        { partners: ["e", "f"], status: "married", startYear: 1975 },
+    ];
+    const parentChild = [
+        { parent: "a", child: "c", kind: "biological" },
+        { parent: "b", child: "c", kind: "biological" },
+        { parent: "c", child: "e", kind: "biological" },
+        { parent: "d", child: "e", kind: "biological" },
+    ];
+    await withModelOutput({ operations: [{ action: "create", objectType: "familyTree",
+        people, unions, parentChild,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create the Maxwell family tree", [],
+            { x: 0, y: 0, width: 5000, height: 2600 });
+        const texts = proposal.commands.flatMap(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "text" ? [command.boardObject.text] : []);
+        assert.ok(texts.some(text => text.startsWith("Arthur Maxwell\n1892–")));
+    });
+});
+
+test("extended family rejects impossible ages and disconnected people", async () => {
+    const base = {
+        people: [
+            { ref: "a", name: "Alex Reed", birthYear: 1950, generation: 1 },
+            { ref: "b", name: "Blair Reed", birthYear: 1951, generation: 1 },
+            { ref: "c", name: "Casey Reed", birthYear: 1975, generation: 2 },
+            { ref: "d", name: "Drew Reed", birthYear: 1998, generation: 3 },
+        ],
+        unions: [{ partners: ["a", "b"], status: "married", startYear: 1970 }],
+        parentChild: [{ parent: "a", child: "c", kind: "biological" },
+            { parent: "c", child: "d", kind: "biological" }],
+    };
+    const check = async (data: object) => withModelOutput({ operations: [{
+        action: "create", objectType: "familyTree", ...data,
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create the Reed family tree", [],
+            { x: 0, y: 0, width: 5000, height: 2600 }), /Invalid input/);
+    });
+    await check({ ...base, people: base.people.map(person => person.ref === "c"
+        ? { ...person, birthYear: 1960 } : person) });
+    await check({ ...base, parentChild: base.parentChild.slice(0, 1) });
+});
+
+test("web development mind map keeps four colored branches around a central node", async () => {
+    const instruction = "Create a mind map about learning web development. Put Web Development in the center, " +
+        "with 4 main branches: Frontend, Backend, Databases, and DevOps. Each branch should have " +
+        "3 subtopics. Use different colors for each branch and connect related nodes.";
+    const branches = [
+        { label: "Frontend", topics: ["HTML", "CSS", "JavaScript"] },
+        { label: "Backend", topics: ["APIs", "Authentication", "Servers"] },
+        { label: "Databases", topics: ["SQL", "Schema Design", "Queries"] },
+        { label: "DevOps", topics: ["Git", "CI/CD", "Deployment"] },
+    ];
+    await withModelOutput({ summary: "Web development mind map", operations: [{
+        action: "create", objectType: "mindmap", center: "Web Development", branches,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose(instruction, [],
+            { x: 0, y: 0, width: 4200, height: 3600 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        const nodes = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+            object.type === "text");
+        const links = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+            object.type === "stroke");
+        assert.equal(nodes.length, 17);
+        assert.equal(links.length, 4);
+        assert.deepEqual(nodes.map(object => object.text), ["Web Development",
+            ...branches.flatMap(branch => [branch.label, ...branch.topics])]);
+        const root = nodes[0]!;
+        assert.ok(root.x > nodes[1]!.x && root.x < nodes[5]!.x);
+        assert.equal(new Set([nodes[1]!.stroke, nodes[5]!.stroke,
+            nodes[9]!.stroke, nodes[13]!.stroke]).size, 4);
+        for (const node of nodes) {
+            const box = visualBox(node)!;
+            assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 4200 && box.y + box.height <= 3600);
+            assert.ok(node.background && node.stroke);
+        }
+        for (let first = 0; first < nodes.length; first++) {
+            for (let second = first + 1; second < nodes.length; second++) {
+                const a = visualBox(nodes[first]!)!;
+                const b = visualBox(nodes[second]!)!;
+                assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                    a.y + a.height <= b.y || b.y + b.height <= a.y,
+                `Mind map nodes ${first} and ${second} overlap`);
+            }
+        }
+        assert.ok(links.every(link => link.points.length === 44 && link.breaks?.length === 3));
+        assert.ok(proposal.commands.slice(0, 4).every(command =>
+            command.type === "createBoardObject" && command.boardObject.type === "stroke"));
+    }, request => {
+        assert.ok(JSON.stringify(request).includes("mindmap"));
+    });
+});
+
+test("large mind map adapts node size and fits eight branches with six topics each", async () => {
+    const branches = Array.from({ length: 8 }, (_, branchIndex) => ({
+        label: `Branch ${branchIndex + 1}`,
+        topics: ["Basics", "A much longer subtopic about practical application",
+            "Tools", "Practice", "Examples", "Review"],
+    }));
+    await withModelOutput({ summary: "Large learning map", operations: [{
+        action: "create", objectType: "mindmap", center: "Learning Web Development",
+        branches,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a large mind map", [],
+            { x: 0, y: 0, width: 4200, height: 3600 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        const nodes = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+            object.type === "text");
+        const links = objects.filter((object): object is Extract<BoardObject, { type: "stroke" }> =>
+            object.type === "stroke");
+        assert.equal(nodes.length, 57);
+        assert.equal(links.length, 8);
+        assert.equal(proposal.commands.length, 65);
+        assert.equal(new Set(links.map(link => link.stroke)).size, 8);
+        assert.ok(links.every(link => link.breaks?.length === 6 && link.points.length === 77));
+        const short = nodes.find(node => node.text === "Basics")!;
+        const long = nodes.find(node => node.text.startsWith("A much longer"))!;
+        assert.ok(long.width > short.width);
+        for (let first = 0; first < nodes.length; first++) {
+            const a = visualBox(nodes[first]!)!;
+            assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= 4200 && a.y + a.height <= 3600);
+            for (let second = first + 1; second < nodes.length; second++) {
+                const b = visualBox(nodes[second]!)!;
+                assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                    a.y + a.height <= b.y || b.y + b.height <= a.y,
+                `Large mind map nodes ${first} and ${second} overlap`);
+            }
+        }
+    });
+});
+
+test("detailed Solar System map keeps all eight planets and six facts per planet", async () => {
+    const planets = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];
+    const categories = ["Composition", "Atmosphere", "Moons", "Temperature", "Orbit", "Notable features"];
+    const branches = planets.map(planet => ({ label: planet,
+        topics: categories.map(category => `${category}: a concise fact about ${planet}`) }));
+    await withModelOutput({ summary: "Solar System with eight planets", operations: [{
+        action: "create", objectType: "mindmap", center: "Solar System", branches,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a detailed mind map of the Solar System", [],
+            { x: 0, y: 0, width: 6500, height: 16_000 });
+        const objects = proposal.commands.flatMap(command => command.type === "createBoardObject"
+            ? [command.boardObject] : []);
+        const text = objects.filter((object): object is Extract<BoardObject, { type: "text" }> =>
+            object.type === "text");
+        assert.equal(text.length, 57);
+        assert.equal(objects.filter(object => object.type === "stroke").length, 8);
+        assert.deepEqual(text.map(node => node.text), ["Solar System",
+            ...branches.flatMap(branch => [branch.label, ...branch.topics])]);
+    });
+});
+
+test("mind map accepts more than eight main branches with informative topics", async () => {
+    const branches = Array.from({ length: 10 }, (_, index) => ({
+        label: `Branch ${index + 1}`,
+        topics: Array.from({ length: 8 }, (_, topic) =>
+            `Characteristic ${topic + 1}: useful detail for branch ${index + 1}`),
+    }));
+    await withModelOutput({ operations: [{ action: "create", objectType: "mindmap",
+        center: "Larger Map", branches,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a detailed mind map", [],
+            { x: 0, y: 0, width: 6500, height: 16_000 });
+        assert.equal(proposal.commands.length, 101);
+    });
+});
+
+test("mind map supports twenty branches with twelve topics each", async () => {
+    const branches = Array.from({ length: 20 }, (_, branch) => ({
+        label: `Branch ${branch + 1}`,
+        topics: Array.from({ length: 12 }, (_, topic) => `Topic ${branch + 1}-${topic + 1}`),
+    }));
+    await withModelOutput({ operations: [{ action: "create", objectType: "mindmap",
+        center: "Large map", branches,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a detailed mind map with 20 branches", [],
+            { x: 0, y: 0, width: 8000, height: 26_000 });
+        assert.equal(proposal.commands.length, 281);
+    });
+});
+
+test("mind map preset rejects missing topics", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "mindmap",
+        center: "Web Development", branches: [
+            { label: "Frontend", topics: ["HTML"] },
+            { label: "Backend", topics: [] },
+        ],
+    }] }, async () => {
+        await assert.rejects(new AiBoardService().propose("Create a mind map", [],
+            { x: 0, y: 0, width: 2000, height: 1200 }), /Invalid input/);
     });
 });
 
@@ -343,7 +1144,7 @@ test("AI keeps a rotated card's visible corners inside the viewport", async () =
     });
 });
 
-test("AI asks for more visible space instead of placing cards outside a tiny viewport", async () => {
+test("AI rejects a layout when the supplied planning region is too small", async () => {
     await withModelOutput({ summary: "Three cards", operations: [
         { action: "create", objectType: "card", text: "One" },
         { action: "create", objectType: "card", text: "Two" },

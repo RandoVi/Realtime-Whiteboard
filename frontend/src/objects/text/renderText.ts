@@ -3,6 +3,77 @@ import type { Camera } from "../../camera/Camera";
 import { TEXT_LINE_HEIGHT } from "./textConstants";
 import { wrapText } from "./wrapText";
 
+type Segment = { text: string; width: number; fontSize: number; fontFamily: string;
+    fontWeight: number; fontStyle: "normal" | "italic";
+    textDecoration: "none" | "underline"; fill: string };
+
+function drawUnderline(context: CanvasRenderingContext2D, x: number, centerY: number,
+    width: number, fontSize: number): void {
+    context.fillRect(x, centerY + fontSize * 0.43, width, Math.max(1, fontSize * 0.06));
+}
+
+function renderStyledText(context: CanvasRenderingContext2D, text: CanvasText,
+    width: number, scale: number) {
+    const runs = text.runs ?? [];
+    const lines: { segments: Segment[]; width: number; height: number }[] = [];
+    let segments: Segment[] = [];
+    let lineWidth = 0;
+    let lineHeight = text.fontSize * scale * TEXT_LINE_HEIGHT;
+    const available = Math.max(1, width - 24 * scale);
+    const finishLine = () => {
+        lines.push({ segments, width: lineWidth, height: lineHeight });
+        segments = [];
+        lineWidth = 0;
+        lineHeight = text.fontSize * scale * TEXT_LINE_HEIGHT;
+    };
+    let offset = 0;
+    for (const character of text.text) {
+        if (character === "\n") {
+            finishLine();
+            offset += character.length;
+            continue;
+        }
+        const run = runs.find(item => item.start <= offset && offset < item.end);
+        const fontSize = (run?.fontSize ?? text.fontSize) * scale;
+        const fontFamily = run?.fontFamily ?? text.fontFamily;
+        const fontWeight = run?.fontWeight ?? text.fontWeight;
+        const fontStyle = run?.fontStyle ?? text.fontStyle ?? "normal";
+        const textDecoration = run?.textDecoration ?? text.textDecoration ?? "none";
+        const fill = run?.fill ?? text.fill;
+        context.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+        const characterWidth = context.measureText(character).width;
+        if (lineWidth > 0 && lineWidth + characterWidth > available) finishLine();
+        const last = segments.at(-1);
+        if (last && last.fontSize === fontSize && last.fontFamily === fontFamily &&
+            last.fontWeight === fontWeight && last.fontStyle === fontStyle &&
+            last.textDecoration === textDecoration && last.fill === fill) {
+            last.text += character;
+            last.width += characterWidth;
+        } else segments.push({ text: character, width: characterWidth,
+            fontSize, fontFamily, fontWeight, fontStyle, textDecoration, fill });
+        lineWidth += characterWidth;
+        lineHeight = Math.max(lineHeight, fontSize * TEXT_LINE_HEIGHT);
+        offset += character.length;
+    }
+    finishLine();
+    let y = -lines.reduce((sum, line) => sum + line.height, 0) / 2;
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    for (const line of lines) {
+        let x = text.textAlign === "left" ? -width / 2 + 12 * scale : -line.width / 2;
+        for (const segment of line.segments) {
+            context.font = `${segment.fontStyle} ${segment.fontWeight} ${segment.fontSize}px ${segment.fontFamily}`;
+            context.fillStyle = segment.fill;
+            context.fillText(segment.text, x, y + line.height / 2);
+            if (segment.textDecoration === "underline") {
+                drawUnderline(context, x, y + line.height / 2, segment.width, segment.fontSize);
+            }
+            x += segment.width;
+        }
+        y += line.height;
+    }
+}
+
 export function renderText(
     context: CanvasRenderingContext2D,
     text: CanvasText,
@@ -23,14 +94,34 @@ export function renderText(
     context.translate(centerX, centerY);
     context.rotate(text.rotation);
 
+    if (text.background) {
+        context.fillStyle = text.background;
+        context.fillRect(-width / 2, -height / 2, width, height);
+    }
+
+    if (text.stroke && text.strokeWidth && text.strokeWidth > 0) {
+        const lineWidth = Math.min(text.strokeWidth * camera.scale, width, height);
+        const inset = lineWidth / 2;
+        context.strokeStyle = text.stroke;
+        context.lineWidth = lineWidth;
+        context.strokeRect(-width / 2 + inset, -height / 2 + inset,
+            width - lineWidth, height - lineWidth);
+    }
+
     context.beginPath();
     context.rect(-width / 2, -height / 2, width, height);
     context.clip();
 
+    if (text.runs?.length) {
+        renderStyledText(context, text, width, camera.scale);
+        context.restore();
+        return;
+    }
+
     context.font =
-        `${text.fontWeight} ${fontSize}px ${text.fontFamily}`;
+        `${text.fontStyle ?? "normal"} ${text.fontWeight} ${fontSize}px ${text.fontFamily}`;
     context.fillStyle = text.fill;
-    context.textAlign = "center";
+    context.textAlign = text.textAlign === "left" ? "left" : "center";
     context.textBaseline = "middle";
 
     const lines = wrapText(
@@ -43,11 +134,14 @@ export function renderText(
         -(lines.length * lineHeight) / 2 + lineHeight / 2;
 
     lines.forEach((line, index) => {
-        context.fillText(
-            line,
-            0,
-            firstLineY + index * lineHeight,
-        );
+        const x = text.textAlign === "left" ? -width / 2 + padding : 0;
+        const y = firstLineY + index * lineHeight;
+        context.fillText(line, x, y);
+        if (text.textDecoration === "underline" && line) {
+            const lineWidth = context.measureText(line).width;
+            drawUnderline(context, text.textAlign === "left" ? x : x - lineWidth / 2,
+                y, lineWidth, fontSize);
+        }
     });
 
     context.restore();

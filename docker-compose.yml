@@ -6,7 +6,12 @@ services:
     environment:
       DATABASE_URL: mongodb://mongo:27017/realtime-whiteboard
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      GROK_API_KEY: ${GROK_API_KEY:-}
+      GROK_MODEL: ${GROK_MODEL:-grok-4.7}
+      AI_ENABLED_MODELS: ${AI_ENABLED_MODELS:-all}
+      AI_DISABLED_MODELS: ${AI_DISABLED_MODELS:-}
       CHOKIDAR_USEPOLLING: "true"
     container_name: whiteboard-api
 

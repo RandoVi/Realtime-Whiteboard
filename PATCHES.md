@@ -1,14 +1,42 @@
 Patches file has latest updates on the top.
 
+Update 12/04/26
+feat: expand family trees and clarify relationship lines
+Status: Committed
+
+- Add an extended family-tree preset with editable people, birth/death years, chronology and connectivity checks, and distinct marriage, divorce, biological, adoption and step links
+- Generate a connected 56-person fictional family across five generations for extensive requests, plus a named one-child-per-couple lineage for explicit founder and generation-count prompts
+- Correct incidental model marriage-date errors for historical founders while retaining strict parent-child age checks
+- Give overlapping parent-child groups separate sibling-bar lanes, connect every parent to the correct bar, and gap crossing lines to prevent false visual joins
+
 Update 12/03/26
 feat: add AI Build previews and improve board placement
-Status: Uncommitted
+Status: Comitted
 
 - Add Gemini-backed AI Build in chat: send an instruction, viewport, and selected objects to the backend; validate model operations and show a local preview before Accept or Reject
 - Apply accepted proposals as one undoable editor batch; keep AI conversation in the browser and persist accepted board objects through the normal collaboration flow
 - Create labeled shapes and cards with separate text, calculate connectors from placed endpoints, fit diagrams into visible space, and keep illustration parts together when fitting a drawing
 - Anchor circles and other supported background shapes to selected content; insert them behind their targets consistently in preview, peer updates, undo/redo, and MongoDB order
 - Use short pencil-style stroke arrows for travel plans, and add the seven-day Europe itinerary prompt as a route geometry regression test
+- Plan AI changes in a larger board region independent of zoom, frame the result beside chat, and restore the previous camera position when a preview is rejected
+- Add server-side table, timeline, and route presets so Gemini supplies structured content and the backend expands it into aligned, validated board objects
+- Add a structured tree preset with server-generated ASCII hierarchy lines and left-aligned monospace rendering for readable project plans
+- Add a mind map preset with centered root, colored branches, spaced subtopics and curved connectors; cover the Web Development prompt as a geometry regression test
+- Expand mind maps to eight branches with six topics each, size nodes from their text, allocate a larger zoom-independent region, and group each branch's links into one stroke to stay within the proposal limit
+- Accept selection of a complete 65-object mind map, summarize stroke geometry in AI context, and place two requested empty vertical branches directly above and below its center
+- Expand detailed mind maps to sixteen branches and ten fact-bearing topics per branch, provide a larger planning region, and increase the board proposal limit to 200 objects
+- Add reusable visual hierarchy and directed graph presets, with server-laid nodes, connectors and optional graph edge labels
+- Generate complete binary number trees directly from an inclusive range; cover the 1–31 guessing prompt with all 61 nodes and 60 links, and expand preview zoom and proposal capacity for large diagrams
+- Expand tables, timelines and routes to 30 entries, ASCII trees to nine levels and 200 nodes, and mind maps to twenty branches with twelve topics; fit longer trips in compact rows and reject omitted or repeated daily places
+- Add a three-generation family tree preset with partner and shared parent-child links; turn the generic family prompt into a fuller example and require explicit family relationships for model-created trees
+- Try enabled free-tier Gemini models in order, then optional Grok after Gemini failures; configure allow and deny model lists in `.env`
+- Retry a Gemini 503 once within the request budget, and report each provider's safe failure status so a rejected Grok key is distinguished from Gemini overload
+- Store AI trees as one rich text object and allow selected text ranges to change color, font and size in the canvas editor
+- Add bold and italic formatting for selected text ranges, including persisted italic style in board text objects
+- Add underline to selected text formatting, lighten the floating text toolbar, and keep text vertically aligned when editing begins
+- Keep the object inspector focused on object properties with a read-only text preview and background control; use the floating toolbar for selected text or the whole object when no range is selected
+- Include concrete created text and object details in the AI Chat reply; add optional border color and width controls for sticky notes and text objects inside Inspector Appearance
+- Shorten long font family labels in the floating text toolbar and style its panel and controls to match the object inspector
 - Limit request size and frequency, reject unsupported model output, and log AI failures with a request reference and likely cause without logging prompts or API keys
 - Rebuild and watch shared types in the Docker backend development command so changes to editor commands reach the running backend
 - Fix chat scrolling by limiting board wheel zoom to the canvas and active text editor

@@ -1,0 +1,87 @@
+.rich-text-toolbar {
+    position: absolute;
+    z-index: 1001;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    padding: 7px 9px;
+    border: 2px solid;
+    border-color: var(--brand-navy) var(--brand-orange) var(--brand-orange) var(--brand-navy);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.9);
+    color: #333;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.16);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    font-size: 13px;
+}
+
+.rich-text-toolbar-hint {
+    min-width: 67px;
+    color: #666;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.rich-text-toolbar button,
+.rich-text-toolbar select,
+.rich-text-toolbar input {
+    height: 32px;
+    border: 1px solid #d8d8d8;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.8);
+    color: #333;
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.rich-text-toolbar button {
+    width: 32px;
+    cursor: pointer;
+}
+
+.rich-text-toolbar button[aria-pressed="true"] {
+    border-color: var(--brand-navy) var(--brand-orange) var(--brand-orange) var(--brand-navy);
+    background: rgba(249, 115, 22, 0.1);
+}
+
+.rich-text-toolbar select,
+.rich-text-toolbar input[type="number"] {
+    padding: 4px 7px;
+}
+
+.rich-text-toolbar-font {
+    width: 112px;
+    min-width: 112px;
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rich-text-toolbar-size {
+    width: 56px;
+}
+
+.rich-text-toolbar input[type="color"] {
+    width: 36px;
+    padding: 2px;
+    cursor: pointer;
+}
+
+.rich-text-toolbar button:hover,
+.rich-text-toolbar select:hover,
+.rich-text-toolbar input:hover {
+    border-color: var(--brand-orange);
+}
+
+.rich-text-toolbar button:focus-visible,
+.rich-text-toolbar select:focus-visible,
+.rich-text-toolbar input:focus-visible {
+    outline: 2px solid var(--brand-orange);
+    outline-offset: 2px;
+}

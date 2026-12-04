@@ -70,6 +70,20 @@ export class BoardObject {
   fontWeight?: number;
 
   @Prop({ required: false, type: String })
+  fontStyle?: "normal" | "italic";
+
+  @Prop({ required: false, type: String })
+  textDecoration?: "none" | "underline";
+
+  @Prop({ required: false, type: String })
+  textAlign?: "left" | "center";
+
+  @Prop({ required: false, type: [MongooseSchema.Types.Mixed] })
+  runs?: { start: number; end: number; fill?: string; fontFamily?: string;
+    fontSize?: number; fontWeight?: number; fontStyle?: "normal" | "italic";
+    textDecoration?: "none" | "underline" }[];
+
+  @Prop({ required: false, type: String })
   background?: string;
 
   @Prop({ required: false, type: Number })

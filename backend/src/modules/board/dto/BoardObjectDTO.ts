@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, IsArray, IsBoolean, ValidateNested } from "class-validator";
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsArray, IsBoolean, IsIn, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { LaserPointsDTO } from "../../../lib/util/PointDTO";
 
@@ -94,6 +94,23 @@ export class BoardObjectDTO {
     @IsOptional()
     @IsNumber()
     fontWeight?: number;
+
+    @IsOptional()
+    @IsIn(["normal", "italic"])
+    fontStyle?: "normal" | "italic";
+
+    @IsOptional()
+    @IsIn(["none", "underline"])
+    textDecoration?: "none" | "underline";
+
+    @IsOptional()
+    @IsIn(["left", "center"])
+    textAlign?: "left" | "center";
+
+    @IsOptional()
+    runs?: { start: number; end: number; fill?: string; fontFamily?: string;
+        fontSize?: number; fontWeight?: number; fontStyle?: "normal" | "italic";
+        textDecoration?: "none" | "underline" }[];
 
     @IsOptional()
     @IsString()
