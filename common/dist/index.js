@@ -17,4 +17,5 @@ Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./types"), exports);
 __exportStar(require("./shapes"), exports);
 __exportStar(require("./commands"), exports);
+__exportStar(require("./youtubeVideo"), exports);
 //# sourceMappingURL=index.js.map

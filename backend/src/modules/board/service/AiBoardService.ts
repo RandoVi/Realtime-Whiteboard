@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import type { BoardObject, EditorCommand } from "@whiteboard/common";
+import { getYoutubeVideo, type BoardObject, type EditorCommand } from "@whiteboard/common";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
 import { connectObjects, fitIllustration, fitObjectToSlot, makeConnectorLabel, makeShapeLabel, makeSketchConnector, placeObject, planLayout, visualBox,
     type LayoutBox, type LayoutRequest } from "./AiLayout";
@@ -258,8 +258,10 @@ function createObject(operation: ModelOperation & { objectType: ShapeType }, vie
     const y = finiteNumber(operation.y, viewport.y + viewport.height / 2, -1_000_000, 1_000_000);
     const objectRotation = rotation(operation.rotation);
     const id = randomUUID();
-    const width = boundedNumber(operation.width, 220, 20, 2000, "width");
-    const height = boundedNumber(operation.height, 100, 20, 2000, "height");
+    const video = (operation.objectType === "text" || operation.objectType === "textbox") &&
+        typeof operation.text === "string" ? getYoutubeVideo(operation.text) : null;
+    const width = boundedNumber(operation.width, video ? 320 : 220, 20, 2000, "width");
+    const height = boundedNumber(operation.height, video ? 180 : 100, 20, 2000, "height");
 
     if (operation.objectType === "text" || operation.objectType === "textbox") {
         const base = {
@@ -301,8 +303,116 @@ function orientStandaloneArrow(object: BoardObject): BoardObject {
 }
 
 function referencesExistingObjects(instruction: string): boolean {
-    return /\b(add|put|place|move|edit|change|resize|rotate|remove|delete)\b/i.test(instruction) &&
-        /\b(behind|around|next to|above|below|on top of|existing|selected|current|those|these|them|it)\b/i.test(instruction);
+    return /\b(add|put|place|move|edit|change|resize|rotate|remove|delete|translate|rewrite|rephrase)\b/i.test(instruction) &&
+        /\b(behind|around|next to|above|below|on top of|existing|selected|current|this|those|these|them|it)\b/i.test(instruction);
+}
+
+function wantsInPlaceTextEdit(instruction: string): boolean {
+    return /\b(translate|rewrite|rephrase|paraphrase)\b/i.test(instruction) &&
+        !/\b(create|add|new|copy|duplicate)\b/i.test(instruction);
+}
+
+function wantsVideoInsideSelectedBox(instruction: string): boolean {
+    return /\b(?:youtube|video)\b/i.test(instruction) &&
+        /\b(?:in|inside|into)\s+(?:(?:this|the|selected|current|my)\s+)?(?:text\s*)?(?:box|textbox|sticky\s*note|note)\b/i.test(instruction);
+}
+
+async function proposeVideoInsideSelectedBox(instruction: string, selected: BoardObject[]): Promise<AiProposal> {
+    const target = selected[0];
+    if (selected.length !== 1 || (target?.type !== "text" && target?.type !== "textbox")) {
+        throw appError(AppErrorCode.INVALID_INPUT, {
+            details: "Select one text box or sticky note to put the video inside.",
+        });
+    }
+    const prompt = [
+        "Put a YouTube video in the selected whiteboard text box by updating its text to one YouTube video URL.",
+        "The existing box renders a link-only URL as a clickable video thumbnail. Do not create another object.",
+        'Return only JSON: {"operations":[{"action":"update","objectType":"text","targetId":"exact selected ID","text":"https://www.youtube.com/watch?v=VIDEO_ID"}]}.',
+        `Selected object: ${JSON.stringify(selectedContextObject(target))}`,
+        `User instruction: ${instruction}`,
+    ].join("\n");
+    const { raw } = await requestAiModel(prompt);
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); }
+    catch { throw appError(AppErrorCode.INVALID_INPUT, { details: "AI returned an invalid video link" }); }
+    const operations = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as { operations?: unknown }).operations : parsed;
+    if (!Array.isArray(operations) || operations.length !== 1) {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "AI did not return one video for the selected box" });
+    }
+    const operation = operations[0] as ModelOperation;
+    if (!operation || (operation.action !== "update" && operation.action !== "create") ||
+        (operation.targetId !== undefined && operation.targetId !== target.id) ||
+        typeof operation.text !== "string") {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "AI returned a video outside the selected box" });
+    }
+    const videos = [...new Map([...operation.text.matchAll(/https?:\/\/[^\s<>"'()[\]]+/g)]
+        .map(match => getYoutubeVideo(match[0].replace(/[.,;:!?)}\]]+$/, "")))
+        .filter((video): video is NonNullable<typeof video> => video !== null)
+        .map(video => [video.id, video])).values()];
+    if (videos.length !== 1) {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "AI did not return one valid YouTube video" });
+    }
+    return {
+        summary: "Added a YouTube video inside the selected box.",
+        commands: [updateObject({ action: "update", objectType: target.type,
+            targetId: target.id, text: videos[0]!.url }, target)],
+        sourceObjects: structuredClone(selected),
+    };
+}
+
+function wantsInPlaceObjectEdit(instruction: string): boolean {
+    return /^\s*(?:please\s+)?(?:edit|change|modify|move|resize|rotate|recolor|restyle)\b/i.test(instruction);
+}
+
+async function proposeInPlaceTextEdit(instruction: string, selected: BoardObject[]): Promise<AiProposal> {
+    const targets = selected.filter((object): object is Extract<BoardObject, { type: "text" | "textbox" }> =>
+        object.type === "text" || object.type === "textbox");
+    if (targets.length === 0) {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "Select a text or sticky note object to edit." });
+    }
+    const context = JSON.stringify(targets.map(object => ({ id: object.id, type: object.type, text: object.text })));
+    if (context.length > 100_000) {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "Selection is too large for one AI request" });
+    }
+    const prompt = [
+        "Edit the existing selected whiteboard text objects in place. Do not create any board objects.",
+        'Return only JSON: {"operations":[{"action":"update","objectType":"text","targetId":"exact selected ID","text":"edited text"}]}.',
+        "Return exactly one update operation for each selected text object. Keep each object's ID and type unchanged. Include only action, objectType, targetId and text. Do not translate or rewrite URLs.",
+        `Selected text objects: ${context}`,
+        `User instruction: ${instruction}`,
+    ].join("\n");
+    const { raw } = await requestAiModel(prompt);
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); }
+    catch { throw appError(AppErrorCode.INVALID_INPUT, { details: "AI returned invalid text edits" }); }
+    const operations = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as { operations?: unknown }).operations : parsed;
+    if (!Array.isArray(operations) || operations.length !== targets.length) {
+        throw appError(AppErrorCode.INVALID_INPUT, { details: "AI did not return an edit for every selected text object" });
+    }
+    const byId = new Map(targets.map(target => [target.id, target]));
+    const edited = new Set<string>();
+    const commands: EditorCommand[] = operations.map(rawOperation => {
+        const operation = rawOperation as ModelOperation;
+        // A single create-style text response can still be applied safely to the
+        // one selected object; never let it turn into a separate board object.
+        const singleCreate = targets.length === 1 && operation?.action === "create";
+        const target = singleCreate ? targets[0] : byId.get(operation?.targetId ?? "");
+        if (!target || edited.has(target.id) || (!singleCreate &&
+            (operation.action !== "update" || operation.objectType !== target.type)) ||
+            typeof operation.text !== "string") {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "AI returned an edit outside the selected text" });
+        }
+        edited.add(target.id);
+        return updateObject({ action: "update", objectType: target.type, targetId: target.id,
+            text: operation.text }, target);
+    });
+    return {
+        summary: `Edited ${commands.length} selected text object${commands.length === 1 ? "" : "s"} in place.`,
+        commands,
+        sourceObjects: structuredClone(selected),
+    };
 }
 
 function wantsCirclesBehind(instruction: string): boolean {
@@ -393,6 +503,12 @@ export class AiBoardService {
                 details: "Select the objects you want AI to place shapes behind or change, then try again.",
             });
         }
+        if (selected.length > 0 && wantsInPlaceTextEdit(instruction)) {
+            return proposeInPlaceTextEdit(instruction, selected);
+        }
+        if (selected.length > 0 && wantsVideoInsideSelectedBox(instruction)) {
+            return proposeVideoInsideSelectedBox(instruction, selected);
+        }
         const binaryRange = selected.length === 0 ? requestedBinaryRange(instruction) : null;
         if (binaryRange) {
             const occupied = existingObjects.map(visualBox).filter((box): box is LayoutBox =>
@@ -473,6 +589,9 @@ export class AiBoardService {
         }
         const prompt = [
             "You are a whiteboard layout assistant. Return 1-40 operations and set layoutMode to diagram or illustration. The summary is the message shown to the user in AI Chat: describe the specific board content you created or changed, naming the main subject and important labels, cities, branches, or sections. Avoid generic replies such as 'created a plan' or 'added shapes'.",
+            "YouTube video URLs are board media: a text or textbox object whose entire text is one supported YouTube URL renders as a clickable thumbnail. Preserve the exact URL; do not replace it with a title, thumbnail URL, embed URL, or description. Use a link-only text object for a standalone video. If a preset field contains both a label and a YouTube URL, keep both in that field; the server adds a separate thumbnail card, so do not create a duplicate. Never translate or rewrite a YouTube URL. The client handles thumbnail loading and double-click playback; no API key or backend thumbnail request is needed.",
+            ...(selected.length > 0 && wantsInPlaceObjectEdit(instruction)
+                ? ["This request is to edit the selected existing objects in place. Return only update operations targeting selected IDs. Do not create any replacement objects."] : []),
             'Return one JSON object: {"summary":"brief description","operations":[{"action":"create","objectType":"card","ref":"idea-1","x":100,"y":100,"width":240,"height":110,"text":"First idea"},{"action":"create","objectType":"card","ref":"idea-2","x":420,"y":100,"width":240,"height":110,"text":"Second idea"},{"action":"connect","objectType":"connector","fromRef":"idea-1","toRef":"idea-2"}]}. Do not include markdown.',
             'For a requested table, use one create operation with objectType "table", columns as an array of 2-8 headings, rows as an array of 1-30 arrays with one string per column, optional footer as one more row, and optional title. Example: {"action":"create","objectType":"table","title":"Trip plan","columns":["Day","City","Activities","Transportation","Estimated Cost"],"rows":[["1","Tallinn","Old Town","Walk","Approx. €80"]],"footer":["Total","","","","Approx. €80"]}. The server aligns and draws all cells. Include one row for every requested day; do not omit days to make the table shorter. For a table itinerary, put route and budget details in its cells; do not add separate cards unless explicitly requested.',
             'For a requested timeline, use one create operation with objectType "timeline", optional title, and items: [{"when":"Day 1","label":"Start","detail":"Short description"}]. Use 1-30 items, preserving every requested day or event. The server draws the event cards, nodes and connecting spine.',
@@ -524,6 +643,12 @@ export class AiBoardService {
             throw appError(AppErrorCode.INVALID_INPUT, {
                 details: "Proposal is too large. Request fewer steps or split it.",
                 context: { operationCount: operations.length, finishReason },
+            });
+        }
+        if (selected.length > 0 && wantsInPlaceObjectEdit(instruction) &&
+            operations.some((operation: ModelOperation) => operation?.action !== "update")) {
+            throw appError(AppErrorCode.INVALID_INPUT, {
+                details: "AI proposed new objects instead of editing the selection. Please try again.",
             });
         }
         const summary = typeof result.summary === "string" && result.summary.trim()

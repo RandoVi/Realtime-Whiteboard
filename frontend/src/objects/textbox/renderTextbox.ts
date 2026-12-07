@@ -1,12 +1,20 @@
 import type { Textbox } from "@common/shapes/Textbox";
 import type { Camera } from "../../camera/Camera";
 import { TEXT_LINE_HEIGHT } from "../text/textConstants";
+import { getYoutubeVideo } from "./youtubeVideo";
+import { renderYoutubeCard } from "./renderYoutubeCard";
 
 export function renderTextbox(
     context: CanvasRenderingContext2D,
     textbox: Textbox,
     camera: Camera,
 ) {
+    const video = getYoutubeVideo(textbox.text);
+    if (video) {
+        renderYoutubeCard(context, textbox, camera, video);
+        return;
+    }
+
     const screenX =
         textbox.x * camera.scale + camera.offsetX;
 

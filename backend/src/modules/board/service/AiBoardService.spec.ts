@@ -49,6 +49,65 @@ test("AI creates without receiving board objects when selection is empty", async
     });
 });
 
+test("table preset keeps a label and adds a video thumbnail for an embedded YouTube link", async () => {
+    const url = "https://www.youtube.com/watch?v=oe2fTSL85jA";
+    await withModelOutput({ operations: [{ action: "create", objectType: "table",
+        columns: ["Topic", "Resource"], rows: [["Introduction", `Watch this ${url}`]] }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a table with a video", [],
+            { x: 0, y: 0, width: 2400, height: 1200 });
+        const texts = proposal.commands.flatMap(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "text" ? [command.boardObject.text] : []);
+        assert.ok(texts.includes(url));
+        assert.ok(texts.includes("Watch this"));
+        assert.equal(texts.filter(value => value.includes(url)).length, 1);
+    });
+});
+
+test("ASCII tree preset adds a video thumbnail beside an embedded YouTube link", async () => {
+    const url = "https://www.youtube.com/watch?v=oe2fTSL85jA";
+    await withModelOutput({ operations: [{ action: "create", objectType: "tree",
+        root: { label: "Resources", children: [{ label: `Video: ${url}` }] } }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create an ASCII tree with this video", [],
+            { x: 0, y: 0, width: 2400, height: 1200 });
+        const texts = proposal.commands.flatMap(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "text" ? [command.boardObject.text] : []);
+        assert.ok(texts.includes(url));
+        assert.ok(texts.some(value => value.includes("Video:") && !value.includes(url)));
+    });
+});
+
+test("route preset keeps a stop label and adds its embedded video", async () => {
+    const url = "https://youtu.be/oe2fTSL85jA";
+    await withModelOutput({ operations: [{ action: "create", objectType: "route",
+        stops: [{ label: "Tallinn", detail: `Travel guide ${url}` }, { label: "Riga" }],
+        legs: [{ mode: "Bus" }] }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a route with this video", [],
+            { x: 0, y: 0, width: 2400, height: 1200 });
+        const texts = proposal.commands.flatMap(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "text" ? [command.boardObject.text] : []);
+        assert.ok(texts.includes("https://www.youtube.com/watch?v=oe2fTSL85jA"));
+        assert.ok(texts.some(value => value.includes("Travel guide") && !value.includes(url)));
+    });
+});
+
+test("mind map preset renders a link-only video topic as a thumbnail node", async () => {
+    const url = "https://www.youtube.com/watch?v=oe2fTSL85jA";
+    await withModelOutput({ operations: [{ action: "create", objectType: "mindmap",
+        center: "Learning", branches: [
+            { label: "Videos", topics: [url] },
+            { label: "Reading", topics: ["Books"] },
+        ] }] }, async () => {
+        const proposal = await new AiBoardService().propose("Create a mind map with this video", [],
+            { x: 0, y: 0, width: 2400, height: 1200 });
+        const videoNodes = proposal.commands.flatMap(command => command.type === "createBoardObject" &&
+            command.boardObject.type === "text" && command.boardObject.text === url
+            ? [command.boardObject] : []);
+        assert.equal(videoNodes.length, 1);
+        assert.ok(videoNodes[0]!.width >= 200);
+        assert.ok(videoNodes[0]!.height >= 100);
+    });
+});
+
 test("selected large mind map gains empty branches above and below its center", async () => {
     const root: BoardObject = { id: "root", type: "text", x: 1800, y: 1800,
         width: 300, height: 100, rotation: 0, text: "Technology Startup",
@@ -932,6 +991,86 @@ test("AI cannot update an object outside the selection", async () => {
             new AiBoardService().propose("Move it", [rectangle], viewport),
             /Invalid input/,
         );
+    });
+});
+
+test("AI translates selected text in place", async () => {
+    const note: BoardObject = { id: "note-1", type: "textbox", x: 30, y: 40,
+        width: 250, height: 250, rotation: 0, text: "Hello world",
+        fontSize: 24, fontFamily: "Arial", fontWeight: 500, fill: "#1E3A5F",
+        background: "#FEF3C7" };
+    await withModelOutput({ operations: [{ action: "update", objectType: "textbox",
+        targetId: note.id, text: "Tere maailm" }] }, async () => {
+        const proposal = await new AiBoardService().propose(
+            "Translate the selected text into Estonian", [note], viewport);
+        assert.deepEqual(proposal.commands, [{ type: "updateBoardObject",
+            boardObjectId: note.id, updates: { text: "Tere maailm" } }]);
+        assert.deepEqual(proposal.sourceObjects, [note]);
+    }, request => {
+        const prompt = String((request.contents as { parts: { text: string }[] }[])[0]?.parts[0]?.text);
+        assert.match(prompt, /Do not create any board objects/);
+        assert.match(prompt, /Hello world/);
+    });
+});
+
+test("AI maps a create-style translation to the one selected text object", async () => {
+    const note: BoardObject = { id: "text-1", type: "text", x: 30, y: 40,
+        width: 250, height: 250, rotation: 0, text: "Hello world",
+        fontSize: 24, fontFamily: "Arial", fontWeight: 500, fill: "#1E3A5F" };
+    await withModelOutput({ operations: [{ action: "create", objectType: "text",
+        text: "Tere maailm", x: 100, y: 10 }] }, async () => {
+        const proposal = await new AiBoardService().propose(
+            "Translate the selected text into Estonian", [note], viewport);
+        assert.deepEqual(proposal.commands, [{ type: "updateBoardObject",
+            boardObjectId: note.id, updates: { text: "Tere maailm" } }]);
+    });
+});
+
+test("AI puts a YouTube video inside the selected text box instead of creating another object", async () => {
+    const box: BoardObject = { id: "box-1", type: "textbox", x: 30, y: 40,
+        width: 320, height: 180, rotation: 0, text: "Text",
+        fontSize: 24, fontFamily: "Arial", fontWeight: 400, fill: "#1E3A5F",
+        background: "#FEF3C7" };
+    const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    await withModelOutput({ summary: "Added a standalone card next to the selected box", operations: [{
+        action: "create", objectType: "text", text: `[${url}](${url})`, x: 450, y: 40,
+    }] }, async () => {
+        const proposal = await new AiBoardService().propose(
+            "put a random youtube video inside this box", [box], viewport);
+        assert.deepEqual(proposal.commands, [{ type: "updateBoardObject",
+            boardObjectId: box.id, updates: { text: url } }]);
+        assert.deepEqual(proposal.sourceObjects, [box]);
+        assert.match(proposal.summary, /inside the selected box/);
+    });
+});
+
+test("AI rejects a video inside a box when no single text box is selected", async () => {
+    await assert.rejects(new AiBoardService().propose(
+        "put a random youtube video inside this box", [rectangle], viewport),
+    (error: Error & { details?: string }) => error.details?.includes("Select one text box") === true);
+});
+
+test("AI rejects translation edits targeting unselected text", async () => {
+    const note: BoardObject = { id: "text-1", type: "text", x: 30, y: 40,
+        width: 250, height: 250, rotation: 0, text: "Hello world",
+        fontSize: 24, fontFamily: "Arial", fontWeight: 500, fill: "#1E3A5F" };
+    await withModelOutput({ operations: [{ action: "update", objectType: "text",
+        targetId: "another", text: "Tere maailm" }] }, async () => {
+        await assert.rejects(new AiBoardService().propose(
+            "Translate the selected text into Estonian", [note], viewport), /Invalid input/);
+    });
+});
+
+test("AI asks for a selection before translating this", async () => {
+    await assert.rejects(new AiBoardService().propose(
+        "Translate this into Estonian", [], viewport), /Invalid input/);
+});
+
+test("AI does not replace a selected object for an explicit edit request", async () => {
+    await withModelOutput({ operations: [{ action: "create", objectType: "rectangle",
+        x: 30, y: 40 }] }, async () => {
+        await assert.rejects(new AiBoardService().propose(
+            "Edit this rectangle to be orange", [rectangle], viewport), /Invalid input/);
     });
 });
 

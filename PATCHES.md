@@ -1,5 +1,16 @@
 Patches file has latest updates on the top.
 
+Update 12/07/26
+feat: show YouTube thumbnails in text objects and improve selected AI edits
+Status: Committed
+
+- Render a link-only YouTube URL as a thumbnail inside an existing Text or Sticky note object; double-click to watch, or Shift+double-click to edit the URL
+- Recognize supported YouTube links without an API key, load thumbnails in the browser, and keep the URL as the object's editable text
+- Preserve labels in AI-generated preset content while placing mixed-in YouTube links in separate thumbnail cards; render link-only preset nodes as thumbnails
+- Apply selected-text translation and rewriting in place, and reject creation-only proposals for direct edits to selected objects
+- Put a requested YouTube video inside the selected text box by updating that box, including when the model proposes a new Markdown link card
+- Cover the selected-box regression and YouTube preset behavior in backend tests; verify with 72 passing backend AI tests and backend type checking
+
 Update 12/04/26
 feat: expand family trees and clarify relationship lines
 Status: Committed

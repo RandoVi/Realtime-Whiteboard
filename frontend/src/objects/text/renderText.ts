@@ -2,6 +2,8 @@ import type { CanvasText } from "@common/shapes/CanvasText";
 import type { Camera } from "../../camera/Camera";
 import { TEXT_LINE_HEIGHT } from "./textConstants";
 import { wrapText } from "./wrapText";
+import { getYoutubeVideo } from "../textbox/youtubeVideo";
+import { renderYoutubeCard } from "../textbox/renderYoutubeCard";
 
 type Segment = { text: string; width: number; fontSize: number; fontFamily: string;
     fontWeight: number; fontStyle: "normal" | "italic";
@@ -79,6 +81,12 @@ export function renderText(
     text: CanvasText,
     camera: Camera,
 ) {
+    const video = getYoutubeVideo(text.text);
+    if (video) {
+        renderYoutubeCard(context, text, camera, video);
+        return;
+    }
+
     const width = text.width * camera.scale;
     const height = text.height * camera.scale;
     const centerX =

@@ -402,7 +402,8 @@ export function startTextEditing({
     editorElement.focus();
 
     /*
-     * Put cursor at the end of the text.
+     * Select a new object's sample text so typing or pasting replaces it.
+     * Existing content keeps the cursor at the end.
      */
 
     const selection = window.getSelection();
@@ -412,7 +413,9 @@ export function startTextEditing({
 
         range.selectNodeContents(editorElement);
 
-        range.collapse(false);
+        const isPlaceholder = (object.type === "textbox" && object.text === "Note...") ||
+            (object.type === "text" && object.text === "Text...");
+        if (!isPlaceholder) range.collapse(false);
 
         selection.removeAllRanges();
 

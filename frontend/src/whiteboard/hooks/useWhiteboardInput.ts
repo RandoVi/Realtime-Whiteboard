@@ -28,6 +28,7 @@ import { deselectObjects } from "../../interaction/selection/deselectObjects";
 import type { Presence } from "../../network/presence/Presence";
 import type { RemotePresence } from "../../network/presence/RemotePresence";
 import type { ObjectStyle } from "../../objects/ObjectStyle";
+import { subscribeToYoutubeThumbnails } from "../../objects/textbox/youtubeThumbnail";
 import type { Tool } from "../../types/Tool";
 
 export type UseWhiteboardInputProps = {
@@ -81,6 +82,8 @@ export function useWhiteboardInput({
     if (!canvas) {
       return;
     }
+
+    const unsubscribeThumbnails = subscribeToYoutubeThumbnails(requestRender);
 
     const selectObject = (id: string | null) => {
       selectedObjectIdRef.current = id;
@@ -228,7 +231,7 @@ export function useWhiteboardInput({
 
       const pointer = getPointer(event, canvas);
       const world = screenToWorld(pointer, cameraRef.current);
-      handleDoubleClick({ world, context });
+      handleDoubleClick({ world, context, editVideoLink: event.shiftKey });
     };
 
     window.addEventListener("mousemove", handleMouseMove);
@@ -246,6 +249,7 @@ export function useWhiteboardInput({
     canvas.addEventListener("dblclick", handleDoubleClickEvent);
 
     return () => {
+      unsubscribeThumbnails();
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUpEvent);
       window.removeEventListener("keydown", keyDownHandler);

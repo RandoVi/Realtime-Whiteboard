@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type { BoardObject, CanvasText, EditorCommand, Stroke } from "@whiteboard/common";
+import { getYoutubeVideo, type BoardObject, type CanvasText, type EditorCommand, type Stroke } from "@whiteboard/common";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
 import { fitIllustration, visualBox, type LayoutBox } from "./AiLayout";
 import type { AiViewport } from "./AiBoardService";
@@ -26,9 +26,10 @@ function string(value: unknown, name: string, max = 80): string {
 }
 
 function node(label: string, depth: number, stroke = COLORS[depth % COLORS.length]!): CanvasText {
-    const width = Math.min(240, Math.max(112, Math.ceil(label.length * 9.5 + 32)));
+    const video = getYoutubeVideo(label);
+    const width = video ? 320 : Math.min(240, Math.max(112, Math.ceil(label.length * 9.5 + 32)));
     const lines = Math.max(1, Math.ceil(label.length / Math.max(8, Math.floor((width - 26) / 10))));
-    const height = Math.max(76, 46 + lines * 24);
+    const height = video ? 190 : Math.max(76, 46 + lines * 24);
     return { id: randomUUID(), type: "text", x: 0, y: 0, width, height,
         rotation: 0, text: label, fontSize: 16, fontFamily: "Arial",
         fontWeight: depth === 0 ? 700 : 500, fill: "#1E3A5F",

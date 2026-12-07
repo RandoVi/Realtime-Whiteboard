@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type { BoardObject, CanvasText, Circle, EditorCommand, Rectangle } from "@whiteboard/common";
+import { findYoutubeVideos, getYoutubeVideo, withoutYoutubeVideos, type BoardObject, type CanvasText, type Circle, type EditorCommand, type Rectangle } from "@whiteboard/common";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
 import { connectObjects, fitIllustration, makeConnectorLabel, makeShapeLabel,
     makeSketchConnector, visualBox, type LayoutBox } from "./AiLayout";
@@ -81,6 +81,8 @@ function columnWeight(value: string): number {
 }
 
 function estimatedLines(value: string, width: number, fontSize: number, name: string): number {
+    if (getYoutubeVideo(value)) return 1;
+    value = withoutYoutubeVideos(value);
     // Keep the estimate conservative: the client wraps text using actual canvas metrics.
     const capacity = Math.max(1, Math.floor((width - 28) / (fontSize * 0.75)));
     return value.split("\n").reduce((total, paragraph) => {
@@ -101,6 +103,7 @@ function estimatedLines(value: string, width: number, fontSize: number, name: st
 function validateFittedText(objects: BoardObject[], name: string): void {
     for (const object of objects) {
         if (object.type !== "text") continue;
+        if (getYoutubeVideo(object.text)) continue;
         const lines = estimatedLines(object.text, object.width, object.fontSize, name);
         const minimumHeight = 28 + lines * object.fontSize * 1.35;
         if (minimumHeight > object.height + 2) invalid(`${name} text; request shorter content`);
@@ -145,7 +148,8 @@ function buildTable(input: Record<string, unknown>, viewport: AiViewport, occupi
     rows.forEach((row, index) => {
         const lines = Math.max(...row.map((cell, cellIndex) =>
             estimatedLines(cell, widths[cellIndex]!, 14, "table cell")));
-        const height = Math.max(72, Math.min(190, 36 + lines * 20));
+        const height = Math.max(row.some(cell => getYoutubeVideo(cell)) ? 170 : 72,
+            Math.min(190, 36 + lines * 20));
         if (36 + lines * 20 > 190) invalid("table cell text; shorten the content");
         const footer = input.footer !== undefined && index === rows.length - 1;
         addRow(row, height, footer ? "#FFE8D6" : index % 2 === 0 ? "#FFF8F1" : "#FFFFFF",
@@ -259,7 +263,7 @@ function treeLines(value: unknown): TreeLine[] {
     const visit = (rawNode: unknown, prefix: string, last: boolean, depth: number) => {
         if (depth > 8 || lines.length >= 200) invalid("tree size; use at most nine levels and 200 nodes");
         const node = record(rawNode, "tree node");
-        const name = label(node.label, "tree node label", 60);
+        const name = label(node.label, "tree node label", 180);
         if (/[\r\n\t]/.test(name)) invalid("tree node label; use one line per node");
         lines.push({ text: depth === 0 ? name : `${prefix}${last ? "└──" : "├──"} ${name}`, depth });
         const children = node.children === undefined ? [] : node.children;
@@ -333,11 +337,12 @@ function mindmapCurve(start: { x: number; y: number },
 
 function mindmapNode(value: string, kind: "root" | "branch" | "topic", fill: string,
     stroke: string): CanvasText {
+    const video = getYoutubeVideo(value);
     const fontSize = kind === "root" ? 25 : kind === "branch" ? 21 : 18;
     const minimumWidth = kind === "root" ? 280 : kind === "branch" ? 220 : 190;
     const maximumWidth = kind === "root" ? 500 : kind === "branch" ? 400 : 430;
     const longestWord = Math.max(...value.split(/\s+/).map(word => word.length));
-    const width = Math.min(maximumWidth, Math.max(minimumWidth,
+    const width = Math.min(maximumWidth, Math.max(video ? 300 : minimumWidth,
         Math.ceil(value.length * fontSize * 0.6 + 38),
         Math.ceil(longestWord * fontSize * 0.76 + 38)));
     const capacity = Math.max(1, Math.floor((width - 28) / (fontSize * 0.75)));
@@ -356,7 +361,7 @@ function mindmapNode(value: string, kind: "root" | "branch" | "topic", fill: str
         }
         used = remaining + (used ? used + 1 : 0);
     }
-    const height = Math.max(kind === "root" ? 100 : kind === "branch" ? 86 : 72,
+    const height = Math.max(video ? 185 : kind === "root" ? 100 : kind === "branch" ? 86 : 72,
         Math.ceil(28 + lines * fontSize * 1.35 + 14));
     return { id: randomUUID(), type: "text", x: 0, y: 0, width, height,
         rotation: 0, text: value, fontSize, fontFamily: "Arial",
@@ -365,10 +370,12 @@ function mindmapNode(value: string, kind: "root" | "branch" | "topic", fill: str
 }
 
 function mindmapTextFits(node: CanvasText): boolean {
+    if (getYoutubeVideo(node.text)) return true;
+    const visibleText = withoutYoutubeVideos(node.text);
     const capacity = Math.max(1, Math.floor((node.width - 28) / (node.fontSize * 0.75)));
     let lines = 1;
     let used = 0;
-    for (const word of node.text.split(/\s+/)) {
+    for (const word of visibleText.split(/\s+/)) {
         if (!word) continue;
         let remaining = word.length;
         if (used && used + 1 + remaining > capacity) {
@@ -503,15 +510,41 @@ export function buildPreset(type: PresetType, value: unknown, viewport: AiViewpo
     occupied: LayoutBox[]): PresetResult {
     const input = record(value, `${type} preset`);
     if (input.action !== "create") invalid(`${type} action`);
-    if (type === "table") return buildTable(input, viewport, occupied);
-    if (type === "timeline") return buildTimeline(input, viewport, occupied);
-    if (type === "route") return buildRoute(input, viewport, occupied);
-    if (type === "tree") return buildTree(input, viewport, occupied);
-    if (type === "hierarchy") return buildHierarchyPreset(input, viewport, occupied);
-    if (type === "binaryTree") return buildBinaryTreePreset(input, viewport, occupied);
-    if (type === "graph") return buildGraphPreset(input, viewport, occupied);
-    if (type === "familyTree") return input.unions !== undefined || input.parentChild !== undefined
+    const result = type === "table" ? buildTable(input, viewport, occupied)
+        : type === "timeline" ? buildTimeline(input, viewport, occupied)
+        : type === "route" ? buildRoute(input, viewport, occupied)
+        : type === "tree" ? buildTree(input, viewport, occupied)
+        : type === "hierarchy" ? buildHierarchyPreset(input, viewport, occupied)
+        : type === "binaryTree" ? buildBinaryTreePreset(input, viewport, occupied)
+        : type === "graph" ? buildGraphPreset(input, viewport, occupied)
+        : type === "familyTree" ? input.unions !== undefined || input.parentChild !== undefined
         ? buildExtendedFamilyTreePreset(input, viewport, occupied)
-        : buildFamilyTreePreset(input, viewport, occupied);
-    return buildMindmap(input, viewport, occupied);
+        : buildFamilyTreePreset(input, viewport, occupied)
+        : buildMindmap(input, viewport, occupied);
+
+    const created = result.commands.flatMap(command => command.type === "createBoardObject"
+        ? [command.boardObject] : []);
+    const embeddedLinks = created.flatMap(object => object.type === "text" || object.type === "textbox"
+        ? getYoutubeVideo(object.text) ? [] : findYoutubeVideos(object.text) : []);
+    if (embeddedLinks.length === 0) return result;
+    if (result.commands.length + embeddedLinks.length > 300) {
+        invalid("preset size with video thumbnails; use fewer links");
+    }
+    const boxes = created.map(visualBox).filter((box): box is LayoutBox => box !== null);
+    const right = Math.max(viewport.x, ...boxes.map(box => box.x + box.width));
+    const top = boxes.length ? Math.min(...boxes.map(box => box.y)) : viewport.y;
+    for (const object of created) {
+        if (object.type === "text" || object.type === "textbox") {
+            if (!getYoutubeVideo(object.text)) object.text = withoutYoutubeVideos(object.text);
+        }
+    }
+    const previews = embeddedLinks.map((video, index) => canvasText(video.url,
+        right + 24 + (index % 3) * 240, top + Math.floor(index / 3) * 148,
+        220, 124, 14));
+    const previewBoxes = previews.map(visualBox).filter((box): box is LayoutBox => box !== null);
+    if (previewBoxes.length) occupied.push({ x: Math.min(...previewBoxes.map(box => box.x)),
+        y: Math.min(...previewBoxes.map(box => box.y)),
+        width: Math.max(...previewBoxes.map(box => box.x + box.width)) - Math.min(...previewBoxes.map(box => box.x)),
+        height: Math.max(...previewBoxes.map(box => box.y + box.height)) - Math.min(...previewBoxes.map(box => box.y)) });
+    return { ...result, commands: [...result.commands, ...commands(previews)] };
 }
