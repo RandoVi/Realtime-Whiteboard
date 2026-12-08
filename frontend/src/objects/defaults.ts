@@ -1,4 +1,6 @@
 export const DEFAULT_FILL = "#6B7280";
+export const DEFAULT_SHAPE_FILL = "#FFE0B2";
+export const DEFAULT_SHAPE_STROKE_COLOR = "#D97706";
 export const DEFAULT_STROKE_COLOR = "#1F2937";
 export const DEFAULT_STROKE_WIDTH = 5;
 export const DEFAULT_SELECTION_STROKE_WIDTH = 2;

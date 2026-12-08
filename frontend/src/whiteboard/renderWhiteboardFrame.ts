@@ -8,7 +8,7 @@ import { getObjectById } from "../objects/getObjectById";
 import { getRenderedObject } from "../objects/getRenderedObjects";
 import { normalizeObject } from "../objects/normalizeObject";
 import { getObjectHandler } from "../objects/registry/getObjectHandler";
-import { renderBackground } from "../rendering/renderBackground";
+import { BOARD_BACKGROUND_COLORS, renderBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
 import { renderGrid } from "../rendering/renderGrid";
 import { renderObjects } from "../rendering/renderObjects";
 import { renderSelection } from "../rendering/renderSelection";
@@ -23,6 +23,7 @@ type SceneArgs = {
   interaction: Interaction;
   remotePresence: Map<string, RemotePresence>;
   localLasers: Laser[];
+  backgroundMode?: BoardBackgroundMode;
 };
 
 type OverlayArgs = {
@@ -45,13 +46,14 @@ export function renderWhiteboardScene({
   interaction,
   remotePresence,
   localLasers,
+  backgroundMode = "white",
 }: SceneArgs): ReturnType<typeof renderObjects> {
   const { width, height, dpr } = viewport;
 
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
   context.clearRect(0, 0, width, height);
-  renderBackground(context, { width, height });
-  renderGrid(context, camera, { width, height });
+  renderBackground(context, { width, height }, backgroundMode);
+  renderGrid(context, camera, { width, height }, BOARD_BACKGROUND_COLORS[backgroundMode].grid);
 
   return renderObjects(
     context,
@@ -60,6 +62,7 @@ export function renderWhiteboardScene({
     interaction,
     remotePresence,
     localLasers,
+    backgroundMode,
   );
 }
 

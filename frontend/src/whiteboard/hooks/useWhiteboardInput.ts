@@ -67,7 +67,7 @@ export function useWhiteboardInput({
   localLasers,
 }: UseWhiteboardInputProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [showCoordinates, setShowCoordinates] = useState(false);
+  const [showCoordinates, setShowCoordinates] = useState(true);
   const [mouseWorld, setMouseWorld] = useState<Point | null>(null);
   const mouseScreenRef = useRef<Point>({ x: 0, y: 0 });
   const interactionRef = useRef<Interaction>({ type: "idle" });

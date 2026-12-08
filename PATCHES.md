@@ -1,5 +1,16 @@
 Patches file has latest updates on the top.
 
+Update 12/08/26
+feat(frontend): add local board background modes
+Status: Uncommitted
+
+- Add compact white and dark color swatch buttons to the renamed Board view overlay beneath the Board ID
+- Show the Board view overlay when a board opens and keep the M shortcut to hide or show it
+- Save the selected background in browser local storage and restore it automatically on return, without broadcasting or persisting it with the board
+- Adjust default dark pen and transparent text colors only while rendering Dark mode so existing board objects remain readable and their stored colors do not change
+- Give new rectangles, circles, triangles and arrows a pale orange fill and amber border that remain visible on both board backgrounds; keep text and pen color defaults separate
+- Verify with a frontend build and 108 passing frontend tests
+
 Update 12/07/26
 feat: show YouTube thumbnails in text objects and improve selected AI edits
 Status: Committed

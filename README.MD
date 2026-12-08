@@ -16,7 +16,7 @@ For the codebase map and data flow, see [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW
 - For a fully local run: **Node.js 22.12 or newer**, npm, and MongoDB listening on port 27017.
 - For a Docker run: Docker with the `docker compose` command. The frontend, backend and MongoDB run in containers; a local Node installation is not needed.
 
-The app uses these default addresses: frontend `http://localhost:5173`, API/socket server `http://localhost:3000`, and MongoDB `localhost:27017` when run locally. The client URL and server CORS origin are currently set in [SocketClient.ts](./frontend/src/network/SocketClient.ts), [main.ts](./backend/src/main.ts), and [board.gateway.ts](./backend/src/modules/board/board.gateway.ts), so keep those ports when following these steps.
+The app uses these default addresses: frontend `http://localhost:5173`, API/socket server `http://localhost:3000`, and MongoDB `localhost:27017` when run locally. The frontend connects to Socket.IO on its own origin; Vite proxies `/socket.io` to the backend. Set `BACKEND_PROXY_TARGET` for a backend at another address (Compose sets it to `http://backend:3000`).
 
 AI Build uses the Gemini API from the backend. Set `GEMINI_API_KEY` in the backend process environment to enable it; the key must stay out of the frontend and source control. The default model is `gemini-3.1-flash-lite`, and `GEMINI_MODEL` can override it. The API key and free-tier access are managed in [Google AI Studio](https://aistudio.google.com/apikey). Without a key, board chat and drawing still work, but AI Build shows a configuration error.
 
@@ -65,6 +65,17 @@ Open `http://localhost:5173`. [docker-compose.yml](./docker-compose.yml) starts 
 For AI Build in Docker, put `GEMINI_API_KEY=your-key` in a root `.env` file or export it in the shell before `docker compose up --build`. Compose passes it to the backend container. The root `.env` is ignored by Git.
 
 To stop the containers, press Ctrl+C or run `docker compose down` from another terminal. MongoDB data is kept in the `mongo-data` volume between starts. Run `docker compose down --volumes` only when you want to delete that stored board data.
+
+## Test through ngrok
+
+Start the app with Docker as above, or follow the local run steps. Then install ngrok, add your account authtoken once, and start a tunnel to the frontend in another terminal:
+
+```bash
+ngrok config add-authtoken YOUR_NGROK_AUTHTOKEN
+ngrok http 5173
+```
+
+Open the HTTPS forwarding URL shown by ngrok on another device or send it to a tester. They can create a board and share its board ID to test collaboration. Keep both the app and ngrok running while testing. The frontend and Socket.IO use the same public URL; only port 5173 needs a tunnel. On ngrok's free plan, a browser may first show a Visit confirmation page.
 
 ## Checks
 

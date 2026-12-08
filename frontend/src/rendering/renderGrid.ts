@@ -11,7 +11,8 @@ const CROSS_SIZE = 3;
 export function renderGrid(
   ctx: CanvasRenderingContext2D,
   camera: Camera,
-  viewport: Viewport
+  viewport: Viewport,
+  color = '#afafaf',
 ) {
   const { width, height } = viewport;
 
@@ -24,7 +25,7 @@ export function renderGrid(
   const endY = Math.ceil(bottomRight.y / GRID_SPACING) * GRID_SPACING;
 
   ctx.lineWidth = 1;
-  ctx.strokeStyle = '#afafaf';
+  ctx.strokeStyle = color;
 
   ctx.beginPath();
 

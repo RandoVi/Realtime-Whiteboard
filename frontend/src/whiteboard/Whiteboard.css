@@ -12,7 +12,7 @@
   background: #ffffff;
 }
 
-.coordinates-overlay {
+.board-view-overlay {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -28,15 +28,24 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
   pointer-events: none;
   user-select: none;
+  z-index: 20;
 }
 
-.coordinates-board-id-row {
+.board-view-title {
+  margin-bottom: 4px;
+  color: var(--brand-navy);
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.board-view-id-row {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.coordinates-copy-button {
+.board-view-copy-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -65,11 +74,50 @@
     color 0.15s ease;
 }
 
-.coordinates-copy-button:hover {
+.board-view-copy-button:hover {
   background: rgba(0, 0, 0, 0.1);
   color: #333;
 }
 
-.coordinates-copy-button:active {
+.board-view-copy-button:active {
   background: rgba(0, 0, 0, 0.2);
+}
+
+.board-view-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(30, 58, 95, 0.15);
+}
+
+.board-view-mode-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.board-view-mode-button {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid rgba(30, 58, 95, 0.24);
+  border-radius: 5px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.board-view-mode-button:hover {
+  border-color: var(--brand-orange);
+}
+
+.board-view-mode-button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--brand-orange);
+}
+
+.board-view-mode-button:focus-visible {
+  outline: 2px solid var(--brand-orange);
+  outline-offset: 2px;
 }

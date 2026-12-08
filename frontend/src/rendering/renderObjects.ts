@@ -7,6 +7,27 @@ import type { RemotePresence } from '../network/presence/RemotePresence';
 
 import { renderLaser } from "../objects/laser/renderLaser";
 import { getRenderedObject } from "../objects/getRenderedObjects";
+import { DEFAULT_STROKE_COLOR } from "../objects/defaults";
+import type { BoardBackgroundMode } from "./renderBackground";
+
+const DARK_MODE_INK = "#E5E7EB";
+
+function displayObject(object: BoardObject, backgroundMode: BoardBackgroundMode): BoardObject {
+  if (backgroundMode !== "dark") return object;
+  if (object.type === "stroke" && object.stroke.toLowerCase() === DEFAULT_STROKE_COLOR.toLowerCase()) {
+    return { ...object, stroke: DARK_MODE_INK };
+  }
+  if (object.type === "text" && (!object.background || object.background === "transparent")) {
+    const darkInk = (value: string) => value.toLowerCase() === DEFAULT_STROKE_COLOR.toLowerCase() ||
+      value.toLowerCase() === "#1e3a5f";
+    return {
+      ...object,
+      fill: darkInk(object.fill) ? DARK_MODE_INK : object.fill,
+      runs: object.runs?.map(run => ({ ...run, fill: run.fill && darkInk(run.fill) ? DARK_MODE_INK : run.fill })),
+    };
+  }
+  return object;
+}
 
 
 export type PreviewData =
@@ -27,6 +48,7 @@ export function renderObjects(
   interaction: Interaction,
   remotePresence: Map<string, RemotePresence>,
   localLasers: Laser[],
+  backgroundMode: BoardBackgroundMode = "white",
 ): {
   hasAnimatedObjects: boolean;
   finishedObjects: BoardObject[];
@@ -71,6 +93,7 @@ export function renderObjects(
           context,
           preview,
           camera,
+          backgroundMode,
         );
 
         continue;
@@ -90,6 +113,7 @@ export function renderObjects(
         context,
         interaction.preview,
         camera,
+        backgroundMode,
       );
 
       continue;
@@ -125,7 +149,8 @@ export function renderObjects(
     renderObject(
       context,
       object,
-      camera
+      camera,
+      backgroundMode,
     );
 
 
@@ -159,7 +184,8 @@ export function renderObjects(
     renderObject(
       context,
       interaction.preview,
-      camera
+      camera,
+      backgroundMode,
     )
   }
 
@@ -191,6 +217,7 @@ export function renderObjects(
         context,
         presence.preview.object,
         camera,
+        backgroundMode,
       );
     }
 
@@ -221,6 +248,7 @@ export function renderObjects(
         context,
         renderedObject,
         camera,
+        backgroundMode,
       );
     }
   }
@@ -236,11 +264,12 @@ function renderObject(
   context: CanvasRenderingContext2D,
   object: BoardObject,
   camera: Camera,
+  backgroundMode: BoardBackgroundMode,
 ) {
   getObjectHandler(object)
     .render(
       context,
-      object,
+      displayObject(object, backgroundMode),
       camera,
     )
 }

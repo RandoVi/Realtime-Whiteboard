@@ -6,7 +6,7 @@ import { renderWhiteboardOverlays, renderWhiteboardScene } from "./renderWhitebo
 
 import { createEditor } from "../editor/createEditor";
 import { createDocument } from "../document/createDocument";
-import { DEFAULT_FILL, DEFAULT_STROKE_COLOR, DEFAULT_STROKE_WIDTH } from "../objects/defaults";
+import { DEFAULT_FILL, DEFAULT_SHAPE_FILL, DEFAULT_SHAPE_STROKE_COLOR, DEFAULT_STROKE_COLOR, DEFAULT_STROKE_WIDTH } from "../objects/defaults";
 
 import { SocketCollaboration } from "../network/collaboration/SocketCollaboration";
 import { SocketPresence } from "../network/presence/SocketPresence";
@@ -42,6 +42,17 @@ import { getBoardId } from "../network/board";
 import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
 import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion } from "../ai/viewport";
 import { renderSelection } from "../rendering/renderSelection";
+import { BOARD_BACKGROUND_COLORS, type BoardBackgroundMode } from "../rendering/renderBackground";
+
+const BACKGROUND_STORAGE_KEY = "whiteboard.backgroundMode";
+
+function savedBackgroundMode(): BoardBackgroundMode {
+  try {
+    return window.localStorage.getItem(BACKGROUND_STORAGE_KEY) === "dark" ? "dark" : "white";
+  } catch {
+    return "white";
+  }
+}
 
 const SHAPE_MENU_TOOLS = [
   "rectangle",
@@ -56,9 +67,12 @@ const DRAWING_MENU_TOOLS: Tool[] = [
   "stroke",
   "laser",
 ];
+const COLOR_SHAPE_TOOLS = new Set<Tool>(["rectangle", "circle", "triangle", "arrow"]);
 
 
 function Whiteboard() {
+  const [backgroundMode, setBackgroundMode] = useState<BoardBackgroundMode>(savedBackgroundMode);
+  const backgroundModeRef = useRef(backgroundMode);
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const transformRef = useRef<Camera>({
     scale: 1,
@@ -105,6 +119,11 @@ function Whiteboard() {
     smoothing: false,
     background: "#FEF3C7",
   });
+  const [shapeSettings, setShapeSettings] = useState({
+    fill: DEFAULT_SHAPE_FILL,
+    stroke: DEFAULT_SHAPE_STROKE_COLOR,
+    strokeWidth: DEFAULT_STROKE_WIDTH,
+  });
 
   const [objectType, setObjectType] =
     useState<BoardObject["type"] | null>(null);
@@ -149,6 +168,10 @@ function Whiteboard() {
     key: string,
     value: unknown,
   ) => {
+    if (COLOR_SHAPE_TOOLS.has(tool) && (key === "fill" || key === "stroke" || key === "strokeWidth")) {
+      setShapeSettings(prev => ({ ...prev, [key]: value }));
+      return;
+    }
     setObjectSettings(prev => ({
       ...prev,
       [key]: value,
@@ -158,6 +181,9 @@ function Whiteboard() {
 
 
   const [tool, setTool] = useState<Tool>('pan')
+  const creationStyle = useMemo(() => COLOR_SHAPE_TOOLS.has(tool)
+    ? { ...objectSettings, ...shapeSettings }
+    : objectSettings, [tool, objectSettings, shapeSettings]);
   const [selectedObjectId, setSelectedObjectId] =
     useState<string | null>(null);
   const selectedObjectIdRef = useRef<string | null>(null)
@@ -207,6 +233,7 @@ function Whiteboard() {
       interaction: interactionRef.current,
       remotePresence: remotePresence.current,
       localLasers: localLasers.current,
+      backgroundMode: backgroundModeRef.current,
     });
 
     for (const object of finishedObjects) {
@@ -364,7 +391,7 @@ function Whiteboard() {
     setSelectedObjectIds,
 
     onStartInteraction: closeShapeSettings,
-    objectStyle: objectSettings,
+    objectStyle: creationStyle,
     remotePresence: remotePresence.current,
     localLasers: localLasers.current,
   })
@@ -786,14 +813,22 @@ function Whiteboard() {
   ]);
 
 
+  const selectBackgroundMode = (mode: BoardBackgroundMode) => {
+    backgroundModeRef.current = mode;
+    setBackgroundMode(mode);
+    try { window.localStorage.setItem(BACKGROUND_STORAGE_KEY, mode); } catch { /* Browser storage may be disabled. */ }
+    requestRender();
+  };
+
   return (
-    <div className='whiteboard-page'>
+    <div className='whiteboard-page' style={{ backgroundColor: BOARD_BACKGROUND_COLORS[backgroundMode].canvas }}>
       <canvas
         ref={(canvas) => {
           canvasRef.current = canvas
           bindCanvas(canvas)
         }}
         className="whiteboard-canvas"
+        style={{ backgroundColor: BOARD_BACKGROUND_COLORS[backgroundMode].canvas }}
       />
 
       <RemoteCursors
@@ -836,7 +871,7 @@ function Whiteboard() {
       {showShapeSettings && activeObjectProperties && (
         <ObjectSettings
           properties={activeObjectProperties}
-          values={objectSettings}
+          values={COLOR_SHAPE_TOOLS.has(tool) ? creationStyle : objectSettings}
           onChange={handleObjectSettingChange}
         />
       )}
@@ -902,16 +937,17 @@ function Whiteboard() {
 
       )}
 
-      {showCoordinates && mouseWorld && (
-        <div className="coordinates-overlay">
-          <div>x: {mouseWorld.x.toFixed(2)}</div>
-          <div>y: {mouseWorld.y.toFixed(2)}</div>
-          <div className="coordinates-board-id-row">
+      {showCoordinates && lobbyState === "connected" && (
+        <div className="board-view-overlay">
+          <div className="board-view-title">Board view</div>
+          <div>x: {mouseWorld?.x.toFixed(2) ?? "—"}</div>
+          <div>y: {mouseWorld?.y.toFixed(2) ?? "—"}</div>
+          <div className="board-view-id-row">
             <span>Board ID: {boardId || "none"}</span>
 
             {boardId && (
               <button
-                className="coordinates-copy-button"
+                className="board-view-copy-button"
                 onClick={() => navigator.clipboard.writeText(boardId)}
                 title="Copy Board ID"
                 type="button"
@@ -919,6 +955,19 @@ function Whiteboard() {
                 ⧉
               </button>
             )}
+          </div>
+          <div className="board-view-mode-row" role="group" aria-label="Board background">
+            <span>Background</span>
+            <div className="board-view-mode-buttons">
+              {(["white", "dark"] as const).map(mode => (
+                <button key={mode} type="button" className="board-view-mode-button"
+                  style={{ backgroundColor: BOARD_BACKGROUND_COLORS[mode].canvas }}
+                  aria-label={`${mode === "white" ? "White" : "Dark"} background`}
+                  title={`${mode === "white" ? "White" : "Dark"} mode`}
+                  aria-pressed={backgroundMode === mode}
+                  onClick={() => selectBackgroundMode(mode)} />
+              ))}
+            </div>
           </div>
         </div>
 
