@@ -361,19 +361,28 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
             case "bringBoardObjectToFront": {
                 const board = this.boards.getBoardFromServer(data.boardId)
 
-                this.boards.moveObjectToFront(board.id, data.command.boardObjectId);
-
-                socket.broadcast.to(board.id).emit("boardObjectCommand", data);
+                if (this.boards.moveObjectToFront(board.id, data.command.boardObjectId)) {
+                    socket.broadcast.to(board.id).emit("boardObjectCommand", data);
+                }
                 break
             }
             case "bringBoardObjectsToFront": {
                 const board = this.boards.getBoardFromServer(data.boardId)
 
-                for (const objectId of data.command.boardObjectIds) {
+                const requestedIds = new Set(data.command.boardObjectIds);
+                const objectIds = board.objects.getAll()
+                    .filter(object => requestedIds.has(object.id))
+                    .map(object => object.id);
+                for (const objectId of objectIds) {
                     this.boards.moveObjectToFront(board.id, objectId);
                 }
 
-                socket.broadcast.to(board.id).emit("boardObjectCommand", data);
+                if (objectIds.length > 0) {
+                    socket.broadcast.to(board.id).emit("boardObjectCommand", {
+                        ...data,
+                        command: { ...data.command, boardObjectIds: objectIds },
+                    });
+                }
                 break
             }
             default: {

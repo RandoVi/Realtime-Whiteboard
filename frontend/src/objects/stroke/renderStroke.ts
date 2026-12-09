@@ -1,6 +1,7 @@
 import type { Camera } from "../../camera/Camera";
 import type { Stroke } from "@common/shapes";
 import { getStrokeDisplayPoints } from "./getStrokeDisplayPoints";
+import { contrastOutline } from "../../rendering/contrastOutline";
 export function renderStroke(
     context: CanvasRenderingContext2D,
     stroke: Stroke,
@@ -11,6 +12,7 @@ export function renderStroke(
         return;
     }
 
+    context.save();
     context.beginPath();
 
     context.strokeStyle = stroke.stroke;
@@ -45,10 +47,27 @@ export function renderStroke(
         singlePoints.push(points[segmentStart]);
     }
 
+    const outlineWidth = Math.max(2, Math.min(4, stroke.strokeWidth * 0.5));
+    context.strokeStyle = contrastOutline(stroke.stroke);
+    context.lineWidth = stroke.strokeWidth + outlineWidth * 2;
+    context.stroke();
+    context.strokeStyle = stroke.stroke;
+    context.lineWidth = stroke.strokeWidth;
     context.stroke();
 
     context.fillStyle = stroke.stroke;
     for (const point of singlePoints) {
+        context.fillStyle = contrastOutline(stroke.stroke);
+        context.beginPath();
+        context.arc(
+            point.x * camera.scale + camera.offsetX,
+            point.y * camera.scale + camera.offsetY,
+            stroke.strokeWidth / 2 + outlineWidth,
+            0,
+            Math.PI * 2,
+        );
+        context.fill();
+        context.fillStyle = stroke.stroke;
         context.beginPath();
         context.arc(
             point.x * camera.scale + camera.offsetX,
@@ -59,4 +78,5 @@ export function renderStroke(
         );
         context.fill();
     }
+    context.restore();
 }

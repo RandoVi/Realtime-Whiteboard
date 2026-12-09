@@ -315,7 +315,7 @@ export class BoardService implements OnApplicationShutdown {
         return board;
     }
 
-    async moveObjectToFront(boardId: string, objectId: string) {
+    moveObjectToFront(boardId: string, objectId: string): boolean {
         if (!boardId || !objectId) {
             throw appError(AppErrorCode.NO_DATA, {
                 details: "No data provided for moving object to front",
@@ -336,6 +336,9 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
 
+        // A collaborator may delete the object before a queued reorder arrives.
+        if (!board.objects.has(objectId)) return false;
+
         board.moveObjectToFrontInObjects(objectId);
 
         const key = this.objectChangeKey(board.id, objectId, 'reorder');
@@ -350,6 +353,8 @@ export class BoardService implements OnApplicationShutdown {
             board.id,
             board.lastActivity,
         );
+
+        return true;
     }
 
     async deleteObjectInBoard(boardId: string, objectId: string) : Promise<BoardManager> {

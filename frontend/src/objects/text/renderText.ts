@@ -4,14 +4,31 @@ import { TEXT_LINE_HEIGHT } from "./textConstants";
 import { wrapText } from "./wrapText";
 import { getYoutubeVideo } from "../textbox/youtubeVideo";
 import { renderYoutubeCard } from "../textbox/renderYoutubeCard";
+import { contrastOutline } from "../../rendering/contrastOutline";
 
 type Segment = { text: string; width: number; fontSize: number; fontFamily: string;
     fontWeight: number; fontStyle: "normal" | "italic";
     textDecoration: "none" | "underline"; fill: string };
 
 function drawUnderline(context: CanvasRenderingContext2D, x: number, centerY: number,
-    width: number, fontSize: number): void {
-    context.fillRect(x, centerY + fontSize * 0.43, width, Math.max(1, fontSize * 0.06));
+    width: number, fontSize: number, fill: string): void {
+    const y = centerY + fontSize * 0.43;
+    const thickness = Math.max(1, fontSize * 0.06);
+    const edge = Math.max(1, Math.min(2, fontSize * 0.08));
+    context.fillStyle = contrastOutline(fill);
+    context.fillRect(x - edge, y - edge, width + edge * 2, thickness + edge * 2);
+    context.fillStyle = fill;
+    context.fillRect(x, y, width, thickness);
+}
+
+function drawText(context: CanvasRenderingContext2D, value: string, x: number, y: number,
+    fill: string, fontSize: number) {
+    context.strokeStyle = contrastOutline(fill);
+    context.lineWidth = Math.max(2, Math.min(4, fontSize * 0.16));
+    context.lineJoin = "round";
+    context.strokeText(value, x, y);
+    context.fillStyle = fill;
+    context.fillText(value, x, y);
 }
 
 function renderStyledText(context: CanvasRenderingContext2D, text: CanvasText,
@@ -65,10 +82,9 @@ function renderStyledText(context: CanvasRenderingContext2D, text: CanvasText,
         let x = text.textAlign === "left" ? -width / 2 + 12 * scale : -line.width / 2;
         for (const segment of line.segments) {
             context.font = `${segment.fontStyle} ${segment.fontWeight} ${segment.fontSize}px ${segment.fontFamily}`;
-            context.fillStyle = segment.fill;
-            context.fillText(segment.text, x, y + line.height / 2);
+            drawText(context, segment.text, x, y + line.height / 2, segment.fill, segment.fontSize);
             if (segment.textDecoration === "underline") {
-                drawUnderline(context, x, y + line.height / 2, segment.width, segment.fontSize);
+                drawUnderline(context, x, y + line.height / 2, segment.width, segment.fontSize, segment.fill);
             }
             x += segment.width;
         }
@@ -144,11 +160,11 @@ export function renderText(
     lines.forEach((line, index) => {
         const x = text.textAlign === "left" ? -width / 2 + padding : 0;
         const y = firstLineY + index * lineHeight;
-        context.fillText(line, x, y);
+        drawText(context, line, x, y, text.fill, fontSize);
         if (text.textDecoration === "underline" && line) {
             const lineWidth = context.measureText(line).width;
             drawUnderline(context, text.textAlign === "left" ? x : x - lineWidth / 2,
-                y, lineWidth, fontSize);
+                y, lineWidth, fontSize, text.fill);
         }
     });
 

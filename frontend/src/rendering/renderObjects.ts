@@ -8,12 +8,12 @@ import type { RemotePresence } from '../network/presence/RemotePresence';
 import { renderLaser } from "../objects/laser/renderLaser";
 import { getRenderedObject } from "../objects/getRenderedObjects";
 import { DEFAULT_STROKE_COLOR } from "../objects/defaults";
-import type { BoardBackgroundMode } from "./renderBackground";
+import { isTwinBackground, type BoardBackgroundMode } from "./renderBackground";
 
 const DARK_MODE_INK = "#E5E7EB";
 
 function displayObject(object: BoardObject, backgroundMode: BoardBackgroundMode): BoardObject {
-  if (backgroundMode !== "dark") return object;
+  if (backgroundMode !== "dark" && !isTwinBackground(backgroundMode)) return object;
   if (object.type === "stroke" && object.stroke.toLowerCase() === DEFAULT_STROKE_COLOR.toLowerCase()) {
     return { ...object, stroke: DARK_MODE_INK };
   }

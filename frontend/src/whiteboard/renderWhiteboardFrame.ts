@@ -8,7 +8,7 @@ import { getObjectById } from "../objects/getObjectById";
 import { getRenderedObject } from "../objects/getRenderedObjects";
 import { normalizeObject } from "../objects/normalizeObject";
 import { getObjectHandler } from "../objects/registry/getObjectHandler";
-import { BOARD_BACKGROUND_COLORS, renderBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
+import { BOARD_BACKGROUND_COLORS, isTwinBackground, renderBackground, type BoardBackgroundMode, type TwinLightAnimation } from "../rendering/renderBackground";
 import { renderGrid } from "../rendering/renderGrid";
 import { renderObjects } from "../rendering/renderObjects";
 import { renderSelection } from "../rendering/renderSelection";
@@ -24,6 +24,8 @@ type SceneArgs = {
   remotePresence: Map<string, RemotePresence>;
   localLasers: Laser[];
   backgroundMode?: BoardBackgroundMode;
+  backgroundAnimation?: TwinLightAnimation;
+  time?: number;
 };
 
 type OverlayArgs = {
@@ -47,13 +49,17 @@ export function renderWhiteboardScene({
   remotePresence,
   localLasers,
   backgroundMode = "white",
+  backgroundAnimation,
+  time,
 }: SceneArgs): ReturnType<typeof renderObjects> {
   const { width, height, dpr } = viewport;
 
   context.setTransform(dpr, 0, 0, dpr, 0, 0);
   context.clearRect(0, 0, width, height);
-  renderBackground(context, { width, height }, backgroundMode);
-  renderGrid(context, camera, { width, height }, BOARD_BACKGROUND_COLORS[backgroundMode].grid);
+  renderBackground(context, { width, height }, backgroundMode, backgroundAnimation, time);
+  if (!isTwinBackground(backgroundMode)) {
+    renderGrid(context, camera, { width, height }, BOARD_BACKGROUND_COLORS[backgroundMode].grid);
+  }
 
   return renderObjects(
     context,

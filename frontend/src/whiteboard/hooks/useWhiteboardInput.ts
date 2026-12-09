@@ -67,7 +67,7 @@ export function useWhiteboardInput({
   localLasers,
 }: UseWhiteboardInputProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [showCoordinates, setShowCoordinates] = useState(true);
+  const [boardInfo, setBoardInfo] = useState(false);
   const [mouseWorld, setMouseWorld] = useState<Point | null>(null);
   const mouseScreenRef = useRef<Point>({ x: 0, y: 0 });
   const interactionRef = useRef<Interaction>({ type: "idle" });
@@ -130,7 +130,7 @@ export function useWhiteboardInput({
     };
 
     const keyDownHandler = handleKeyDown({
-      setShowCoordinates,
+      setBoardInfo,
       getSelectedObjectId: () => selectedObjectIdRef.current,
       editor,
       updateInteractionAtCurrentPointer: updateInteraction,
@@ -167,7 +167,7 @@ export function useWhiteboardInput({
         cameraRef,
         textEditorRef,
         requestRender,
-        showCoordinates,
+        boardInfo,
         mouseScreenRef,
         setMouseWorld,
       });
@@ -178,7 +178,7 @@ export function useWhiteboardInput({
       mouseScreenRef.current = pointer;
       const world = screenToWorld(pointer, cameraRef.current);
 
-      if (showCoordinates) {
+      if (boardInfo) {
         setMouseWorld(world);
       }
 
@@ -259,7 +259,7 @@ export function useWhiteboardInput({
       canvas.removeEventListener("dblclick", handleDoubleClickEvent);
     };
   }, [
-    showCoordinates,
+    boardInfo,
     cameraRef,
     requestRender,
     tool,
@@ -278,7 +278,7 @@ export function useWhiteboardInput({
   ]);
 
   return {
-    showCoordinates,
+    boardInfo,
     mouseWorld,
     bindCanvas,
     interactionRef,

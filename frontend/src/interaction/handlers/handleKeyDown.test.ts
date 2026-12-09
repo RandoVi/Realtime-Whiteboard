@@ -4,10 +4,10 @@ import { handleKeyDown } from "./handleKeyDown";
 
 it("keeps board shortcuts out of focused inspector inputs", () => {
   const execute = vi.fn();
-  const setShowCoordinates = vi.fn();
+  const setBoardInfo = vi.fn();
   const deselectObjects = vi.fn();
   const handler = handleKeyDown({
-    setShowCoordinates,
+    setBoardInfo,
     getSelectedObjectId: () => "shape-1",
     editor: { execute } as unknown as Editor,
     updateInteractionAtCurrentPointer: vi.fn(),
@@ -18,7 +18,7 @@ it("keeps board shortcuts out of focused inspector inputs", () => {
   handler({ key: "Delete", target: input } as unknown as KeyboardEvent);
   handler({ key: "m", target: input } as unknown as KeyboardEvent);
   expect(execute).not.toHaveBeenCalled();
-  expect(setShowCoordinates).not.toHaveBeenCalled();
+  expect(setBoardInfo).not.toHaveBeenCalled();
 
   handler({ key: "Delete", target: null } as unknown as KeyboardEvent);
   expect(execute).toHaveBeenCalledWith({

@@ -15,7 +15,7 @@ type Args = {
     cameraRef: MutableRefObject<Camera>
     textEditorRef: MutableRefObject<TextEditorRef | null>
     requestRender: () => void
-    showCoordinates: boolean
+    boardInfo: boolean
     mouseScreenRef: MutableRefObject<Point>
     setMouseWorld: Dispatch<SetStateAction<Point | null>>
 }
@@ -26,7 +26,7 @@ export function handleZoom({
     cameraRef,
     textEditorRef,
     requestRender,
-    showCoordinates,
+    boardInfo,
     mouseScreenRef,
     setMouseWorld,
 }: Args) {
@@ -58,7 +58,7 @@ export function handleZoom({
 
     requestRender()
 
-    if (showCoordinates) {
+    if (boardInfo) {
         setMouseWorld(
             screenToWorld(
                 mouseScreenRef.current,

@@ -1,8 +1,19 @@
 Patches file has latest updates on the top.
 
+Update 12/09/26
+fix: improve board readability, text formatting, and collaboration resilience
+Status: Committed
+
+- Rename the Board view toggle and overlay to Board Info; start with the overlay hidden and keep M as its shortcut
+- Add locally saved animated Twin Ocean, Twin Violet, and Twin Amber backgrounds alongside White and Dark
+- Keep default text and pen ink readable on dark and twin backgrounds, and draw contrasting edges behind text, underlines, and freehand strokes without changing saved object colors
+- Rebuild flat rich-text runs after toolbar changes and restore the selection so bold, italic, and underline can be turned on, off, and on again, including after reopening text
+- Ignore reorder commands for objects another user has already deleted; reorder surviving objects in a mixed selection and broadcast only those IDs, preventing an unhandled promise rejection from stopping the backend
+- Verify with 117 passing frontend tests, frontend and backend type checking, and a backend regression test for stale and mixed reorders; the backend build could not overwrite existing `backend/dist` files because of permissions
+
 Update 12/08/26
 feat(frontend): add local board background modes
-Status: Uncommitted
+Status: committed
 
 - Add compact white and dark color swatch buttons to the renamed Board view overlay beneath the Board ID
 - Show the Board view overlay when a board opens and keep the M shortcut to hide or show it

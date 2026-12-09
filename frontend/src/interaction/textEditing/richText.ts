@@ -2,18 +2,74 @@ import type { CanvasText, TextStyleRun } from "@common/shapes/CanvasText";
 
 type Style = Omit<TextStyleRun, "start" | "end">;
 
-export function clearStyleOverrides(element: HTMLElement, style: Style): void {
-    for (const span of element.querySelectorAll<HTMLElement>("span")) {
-        if (style.fill !== undefined) { delete span.dataset.fill; span.style.removeProperty("color"); }
-        if (style.fontFamily !== undefined) { delete span.dataset.fontFamily; span.style.removeProperty("font-family"); }
-        if (style.fontSize !== undefined) { delete span.dataset.fontSize; span.style.removeProperty("font-size"); }
-        if (style.fontWeight !== undefined) { delete span.dataset.fontWeight; span.style.removeProperty("font-weight"); }
-        if (style.fontStyle !== undefined) { delete span.dataset.fontStyle; span.style.removeProperty("font-style"); }
-        if (style.textDecoration !== undefined) {
-            delete span.dataset.textDecoration;
-            span.style.removeProperty("text-decoration");
-        }
+export function allTextHasStyle(
+    object: CanvasText,
+    content: { text: string; runs: TextStyleRun[] },
+    key: "fontWeight" | "fontStyle" | "textDecoration",
+    isActive: (value: CanvasText["fontWeight"] | CanvasText["fontStyle"] | CanvasText["textDecoration"]) => boolean,
+    start = 0,
+    end = content.text.length,
+): boolean {
+    if (start === end) return isActive(object[key]);
+    for (let index = start; index < end; index++) {
+        const run = content.runs.find(item => item.start <= index && index < item.end);
+        if (!isActive(run?.[key] ?? object[key])) return false;
     }
+    return true;
+}
+
+export function uniformTextStyle<K extends keyof Style>(
+    object: CanvasText,
+    content: { text: string; runs: TextStyleRun[] },
+    key: K,
+    start = 0,
+    end = content.text.length,
+): Style[K] {
+    if (start === end) return object[key];
+    const first = content.runs.find(item => item.start <= start && start < item.end)?.[key] ?? object[key];
+    for (let index = start + 1; index < end; index++) {
+        const run = content.runs.find(item => item.start <= index && index < item.end);
+        if ((run?.[key] ?? object[key]) !== first) return undefined;
+    }
+    return first;
+}
+
+const STYLE_KEYS: (keyof Style)[] = [
+    "fill", "fontFamily", "fontSize", "fontWeight", "fontStyle", "textDecoration",
+];
+
+function sameStyle(left: Style, right: Style): boolean {
+    return STYLE_KEYS.every(key => left[key] === right[key]);
+}
+
+export function applyTextStyle(
+    content: { text: string; runs: TextStyleRun[] },
+    style: Style,
+    start = 0,
+    end = content.text.length,
+    entireText = false,
+): TextStyleRun[] {
+    const runs: TextStyleRun[] = [];
+    for (let index = 0; index < content.text.length; index++) {
+        const existing = content.runs.find(run => run.start <= index && index < run.end);
+        const next: Style = existing ? { ...existing } : {};
+        delete (next as Partial<TextStyleRun>).start;
+        delete (next as Partial<TextStyleRun>).end;
+        for (const key of STYLE_KEYS) {
+            if (style[key] === undefined) continue;
+            if (entireText) delete next[key];
+            else if (start <= index && index < end) {
+                // Every style key has its own type; assigning through the shared
+                // key union is safe after the undefined check above.
+                Object.assign(next, { [key]: style[key] });
+            }
+        }
+        if (!Object.keys(next).length) continue;
+        const previous = runs.at(-1);
+        if (previous?.end === index && sameStyle(previous, next)) previous.end = index + 1;
+        else runs.push({ start: index, end: index + 1, ...next });
+    }
+    return runs;
 }
 
 function styledSpan(value: string, style: Style): Node {
@@ -34,14 +90,26 @@ function styledSpan(value: string, style: Style): Node {
 
 export function fillRichTextEditor(element: HTMLElement, object: CanvasText): void {
     element.replaceChildren();
+    const append = (value: string, style: Style) => {
+        if (!value) return;
+        const node = styledSpan(value, style);
+        if (object.textDecoration === "underline" && style.textDecoration === undefined) {
+            // Text decoration on the editor root would continue through a child
+            // with "none", so draw the base underline on each flat segment.
+            const span = node instanceof HTMLElement ? node : document.createElement("span");
+            if (node !== span) span.appendChild(node);
+            span.style.textDecoration = "underline";
+            element.appendChild(span);
+        } else element.appendChild(node);
+    };
     let offset = 0;
     for (const run of object.runs ?? []) {
-        if (run.start > offset) element.appendChild(document.createTextNode(object.text.slice(offset, run.start)));
+        if (run.start > offset) append(object.text.slice(offset, run.start), {});
         const { start, end, ...style } = run;
-        element.appendChild(styledSpan(object.text.slice(start, end), style));
+        append(object.text.slice(start, end), style);
         offset = end;
     }
-    if (offset < object.text.length) element.appendChild(document.createTextNode(object.text.slice(offset)));
+    if (offset < object.text.length) append(object.text.slice(offset), {});
     if (!object.text.length) element.appendChild(document.createTextNode(""));
 }
 
@@ -87,45 +155,37 @@ export function readRichTextEditor(element: HTMLElement): { text: string; runs: 
     return { text, runs };
 }
 
-export function styleSelectedText(element: HTMLElement, range: Range, style: Style): Range | null {
-    if (range.collapsed || !element.contains(range.commonAncestorContainer)) return null;
-    const fragment = range.extractContents();
-    const wrapper = styledSpan("", style) as HTMLSpanElement;
-    wrapper.appendChild(fragment);
-    range.insertNode(wrapper);
-    const selected = document.createRange();
-    selected.selectNodeContents(wrapper);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(selected);
-    return selected;
+export function textRangeOffsets(element: HTMLElement, range: Range): { start: number; end: number } {
+    const before = document.createRange();
+    before.selectNodeContents(element);
+    before.setEnd(range.startContainer, range.startOffset);
+    const start = before.toString().length;
+    return { start, end: start + range.toString().length };
 }
 
-export function styleAtSelection(element: HTMLElement, range: Range): Style {
-    let node: Node | null = range.startContainer;
-    const style: Style = {};
-    while (node && node !== element) {
-        if (node instanceof HTMLElement) {
-            if (style.fill === undefined && node.dataset.fill) style.fill = node.dataset.fill;
-            if (style.fontFamily === undefined && node.dataset.fontFamily) {
-                style.fontFamily = node.dataset.fontFamily;
-            }
-            if (style.fontSize === undefined && node.dataset.fontSize) {
-                style.fontSize = Number(node.dataset.fontSize);
-            }
-            if (style.fontWeight === undefined && node.dataset.fontWeight) {
-                style.fontWeight = Number(node.dataset.fontWeight);
-            }
-            if (style.fontStyle === undefined &&
-                (node.dataset.fontStyle === "normal" || node.dataset.fontStyle === "italic")) {
-                style.fontStyle = node.dataset.fontStyle;
-            }
-            if (style.textDecoration === undefined &&
-                (node.dataset.textDecoration === "none" || node.dataset.textDecoration === "underline")) {
-                style.textDecoration = node.dataset.textDecoration;
-            }
+export function restoreTextRange(element: HTMLElement, start: number, end: number): Range {
+    const nodes: Text[] = [];
+    const visit = (node: Node) => {
+        if (node.nodeType === Node.TEXT_NODE) nodes.push(node as Text);
+        else for (const child of node.childNodes) visit(child);
+    };
+    visit(element);
+    const position = (offset: number): [Node, number] => {
+        let remaining = offset;
+        for (const node of nodes) {
+            if (remaining <= node.length) return [node, remaining];
+            remaining -= node.length;
         }
-        node = node.parentNode;
-    }
-    return style;
+        const last = nodes.at(-1);
+        return last ? [last, last.length] : [element, 0];
+    };
+    const [startNode, startOffset] = position(start);
+    const [endNode, endOffset] = position(end);
+    const range = document.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return range;
 }

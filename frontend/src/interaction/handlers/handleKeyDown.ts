@@ -2,16 +2,16 @@ import type { Editor } from "../../editor/Editor"
 import { isEditableEventTarget } from "../isEditableEventTarget"
 
 type Args = {
-  setShowCoordinates: React.Dispatch<React.SetStateAction<boolean>>
+  setBoardInfo: React.Dispatch<React.SetStateAction<boolean>>
   getSelectedObjectId: () => string | null
   editor: Editor
   updateInteractionAtCurrentPointer: (constrain: boolean) => void;
   deselectObjects: () => void;
 }
 // Handles key down events for the whiteboard application, including toggling 
-// coordinate display and deleting selected objects
+// board info display and deleting selected objects
 export function handleKeyDown({
-  setShowCoordinates,
+  setBoardInfo,
   getSelectedObjectId,
   editor,
   updateInteractionAtCurrentPointer,
@@ -64,12 +64,12 @@ export function handleKeyDown({
       return;
     }
 
-    // Toggle coordinates
+    // Toggle board info
     if (
       event.key.toLowerCase() === "m" &&
       !event.repeat
     ) {
-      setShowCoordinates((value) => !value);
+      setBoardInfo((value) => !value);
       return;
     }
 

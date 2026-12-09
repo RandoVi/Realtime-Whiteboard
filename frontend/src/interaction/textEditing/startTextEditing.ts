@@ -5,7 +5,7 @@ import type { CanvasInteractionContext } from "../CanvasInteractionContext";
 
 import { TEXT_LINE_HEIGHT } from "../../objects/text/textConstants";
 import { getMinimumTextSize } from "../../objects/getMinimumTextSize";
-import { clearStyleOverrides, fillRichTextEditor, readRichTextEditor, styleAtSelection, styleSelectedText } from "./richText";
+import { allTextHasStyle, applyTextStyle, fillRichTextEditor, readRichTextEditor, restoreTextRange, textRangeOffsets, uniformTextStyle } from "./richText";
 import "./richTextToolbar.css";
 
 function fontLabel(family: string): string {
@@ -38,6 +38,7 @@ export function startTextEditing({
     const toolbar = object.type === "text" ? document.createElement("div") : null;
     let currentObject: EditableTextObject = object;
     let selectedRange: Range | null = null;
+    let refreshToolbar: (() => void) | null = null;
 
     /*
      * ------------------------------------------------
@@ -179,7 +180,7 @@ export function startTextEditing({
         `${object.fontWeight}`;
 
     if (object.type === "text") editorElement.style.fontStyle = object.fontStyle ?? "normal";
-    if (object.type === "text") editorElement.style.textDecoration = object.textDecoration ?? "none";
+    if (object.type === "text") editorElement.style.textDecoration = "none";
 
     editorElement.style.lineHeight =
         `${TEXT_LINE_HEIGHT}`;
@@ -284,6 +285,12 @@ export function startTextEditing({
         size.min = "1";
         size.max = "256";
         size.value = String(Math.round(object.fontSize));
+        const formatting = () => {
+            const base = currentObject as CanvasText;
+            const content = readRichTextEditor(editorElement);
+            if (!selectedRange) return { base, content, start: 0, end: content.text.length };
+            return { base, content, ...textRangeOffsets(editorElement, selectedRange) };
+        };
         const captureRange = () => {
             const selection = window.getSelection();
             if (selection?.rangeCount) {
@@ -292,15 +299,16 @@ export function startTextEditing({
                 selectedRange = range.collapsed ? null : range.cloneRange();
             }
             hint.textContent = selectedRange ? "Selected text" : "All text";
-            const base = currentObject as CanvasText;
-            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
-            bold.setAttribute("aria-pressed", String((current.fontWeight ?? base.fontWeight) >= 600));
-            italic.setAttribute("aria-pressed", String((current.fontStyle ?? base.fontStyle) === "italic"));
-            underline.setAttribute("aria-pressed", String(
-                (current.textDecoration ?? base.textDecoration) === "underline"));
-            const selectedColor = current.fill ?? base.fill;
+            const { base, content, start, end } = formatting();
+            bold.setAttribute("aria-pressed", String(allTextHasStyle(base, content,
+                "fontWeight", value => Number(value) >= 600, start, end)));
+            italic.setAttribute("aria-pressed", String(allTextHasStyle(base, content,
+                "fontStyle", value => value === "italic", start, end)));
+            underline.setAttribute("aria-pressed", String(allTextHasStyle(base, content,
+                "textDecoration", value => value === "underline", start, end)));
+            const selectedColor = uniformTextStyle(base, content, "fill", start, end) ?? base.fill;
             if (/^#[0-9a-f]{6}$/i.test(selectedColor)) color.value = selectedColor;
-            const selectedFont = current.fontFamily ?? base.fontFamily;
+            const selectedFont = uniformTextStyle(base, content, "fontFamily", start, end) ?? base.fontFamily;
             if (![...font.options].some(option => option.value === selectedFont)) {
                 const option = document.createElement("option");
                 option.value = selectedFont;
@@ -308,31 +316,33 @@ export function startTextEditing({
                 font.appendChild(option);
             }
             font.value = selectedFont;
-            size.value = String(Math.round(current.fontSize ?? base.fontSize));
+            size.value = String(Math.round(uniformTextStyle(base, content, "fontSize", start, end) ?? base.fontSize));
         };
+        refreshToolbar = captureRange;
         const apply = (style: { fill?: string; fontFamily?: string; fontSize?: number;
             fontWeight?: number; fontStyle?: "normal" | "italic";
             textDecoration?: "none" | "underline" }) => {
-            const range = selectedRange;
-            if (range) {
-                selectedRange = styleSelectedText(editorElement, range, style);
-                if (!selectedRange) return;
-            } else {
-                clearStyleOverrides(editorElement, style);
-                if (style.fill !== undefined) editorElement.style.color = style.fill;
-                if (style.fontFamily !== undefined) editorElement.style.fontFamily = style.fontFamily;
-                if (style.fontSize !== undefined) {
-                    editorElement.style.fontSize = `${style.fontSize * cameraRef.current.scale}px`;
-                }
-                if (style.fontWeight !== undefined) editorElement.style.fontWeight = String(style.fontWeight);
-                if (style.fontStyle !== undefined) editorElement.style.fontStyle = style.fontStyle;
-                if (style.textDecoration !== undefined) editorElement.style.textDecoration = style.textDecoration;
-            }
-            const updated = readRichTextEditor(editorElement);
+            const { content, start, end } = formatting();
+            const entireText = !selectedRange;
+            const selection = window.getSelection();
+            const activeRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
+            const caret = !selectedRange && activeRange && editorElement.contains(activeRange.commonAncestorContainer)
+                ? textRangeOffsets(editorElement, activeRange).start : null;
+            const runs = applyTextStyle(content, style, start, end, entireText);
             editor.execute({ type: "updateBoardObject", boardObjectId: object.id,
-                updates: { text: updated.text, runs: updated.runs, ...(!range ? style : {}) } });
+                updates: { text: content.text, runs, ...(entireText ? style : {}) } });
             const latest = editor.getSelectedObject();
-            if (latest?.type === "text") currentObject = latest;
+            if (latest?.type === "text") {
+                currentObject = latest;
+                fillRichTextEditor(editorElement, latest);
+                editorElement.style.color = latest.fill;
+                editorElement.style.fontFamily = latest.fontFamily;
+                editorElement.style.fontWeight = String(latest.fontWeight);
+                editorElement.style.fontStyle = latest.fontStyle ?? "normal";
+                editorElement.style.textDecoration = "none";
+                selectedRange = entireText ? null : restoreTextRange(editorElement, start, end);
+                if (entireText && caret !== null) restoreTextRange(editorElement, caret, caret);
+            }
             updateEditorPosition();
             requestRender();
         };
@@ -340,22 +350,22 @@ export function startTextEditing({
         editorElement.addEventListener("mouseup", captureRange);
         editorElement.addEventListener("keyup", captureRange);
         bold.addEventListener("click", () => {
-            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
-            const weight = current.fontWeight ?? (currentObject as CanvasText).fontWeight;
-            apply({ fontWeight: weight >= 600 ? 400 : 700 });
-            bold.setAttribute("aria-pressed", String(weight < 600));
+            const { base, content, start, end } = formatting();
+            const active = allTextHasStyle(base, content, "fontWeight", value => Number(value) >= 600, start, end);
+            apply({ fontWeight: active ? 400 : 700 });
+            bold.setAttribute("aria-pressed", String(!active));
         });
         italic.addEventListener("click", () => {
-            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
-            const italicized = (current.fontStyle ?? (currentObject as CanvasText).fontStyle) === "italic";
-            apply({ fontStyle: italicized ? "normal" : "italic" });
-            italic.setAttribute("aria-pressed", String(!italicized));
+            const { base, content, start, end } = formatting();
+            const active = allTextHasStyle(base, content, "fontStyle", value => value === "italic", start, end);
+            apply({ fontStyle: active ? "normal" : "italic" });
+            italic.setAttribute("aria-pressed", String(!active));
         });
         underline.addEventListener("click", () => {
-            const current = selectedRange ? styleAtSelection(editorElement, selectedRange) : {};
-            const underlined = (current.textDecoration ?? (currentObject as CanvasText).textDecoration) === "underline";
-            apply({ textDecoration: underlined ? "none" : "underline" });
-            underline.setAttribute("aria-pressed", String(!underlined));
+            const { base, content, start, end } = formatting();
+            const active = allTextHasStyle(base, content, "textDecoration", value => value === "underline", start, end);
+            apply({ textDecoration: active ? "none" : "underline" });
+            underline.setAttribute("aria-pressed", String(!active));
         });
         color.addEventListener("input", () => apply({ fill: color.value }));
         font.addEventListener("change", () => apply({ fontFamily: font.value }));
@@ -421,6 +431,8 @@ export function startTextEditing({
 
         selection.addRange(range);
     }
+
+    refreshToolbar?.();
 
     const initialText = object.text;
     const initialWidth = object.width;

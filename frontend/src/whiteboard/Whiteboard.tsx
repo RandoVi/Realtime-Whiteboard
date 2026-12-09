@@ -42,13 +42,14 @@ import { getBoardId } from "../network/board";
 import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
 import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion } from "../ai/viewport";
 import { renderSelection } from "../rendering/renderSelection";
-import { BOARD_BACKGROUND_COLORS, type BoardBackgroundMode } from "../rendering/renderBackground";
+import { BACKGROUND_MODES, BOARD_BACKGROUND_COLORS, TwinLightAnimation, backgroundThumbnail, isTwinBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
 
 const BACKGROUND_STORAGE_KEY = "whiteboard.backgroundMode";
 
 function savedBackgroundMode(): BoardBackgroundMode {
   try {
-    return window.localStorage.getItem(BACKGROUND_STORAGE_KEY) === "dark" ? "dark" : "white";
+    const saved = window.localStorage.getItem(BACKGROUND_STORAGE_KEY);
+    return BACKGROUND_MODES.find(mode => mode === saved) ?? "white";
   } catch {
     return "white";
   }
@@ -73,6 +74,7 @@ const COLOR_SHAPE_TOOLS = new Set<Tool>(["rectangle", "circle", "triangle", "arr
 function Whiteboard() {
   const [backgroundMode, setBackgroundMode] = useState<BoardBackgroundMode>(savedBackgroundMode);
   const backgroundModeRef = useRef(backgroundMode);
+  const backgroundAnimationRef = useRef(new TwinLightAnimation());
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const transformRef = useRef<Camera>({
     scale: 1,
@@ -215,6 +217,7 @@ function Whiteboard() {
     if (!context) {
       return;
     }
+    if (window.document.hidden) backgroundAnimationRef.current.pause();
 
     const preview = aiProposalRef.current;
     const sceneObjects = preview
@@ -234,6 +237,8 @@ function Whiteboard() {
       remotePresence: remotePresence.current,
       localLasers: localLasers.current,
       backgroundMode: backgroundModeRef.current,
+      backgroundAnimation: backgroundAnimationRef.current,
+      time: performance.now(),
     });
 
     for (const object of finishedObjects) {
@@ -250,7 +255,7 @@ function Whiteboard() {
       finishedRemoteLasers,
     );
 
-    if (hasAnimatedObjects) {
+    if (hasAnimatedObjects || (isTwinBackground(backgroundModeRef.current) && !window.document.hidden)) {
       requestRender();
     }
 
@@ -311,6 +316,8 @@ function Whiteboard() {
       }
     });
   };
+  const requestRenderRef = useRef(requestRender);
+  requestRenderRef.current = requestRender;
 
   const collaboration = useMemo(
     () => new SocketCollaboration(),
@@ -372,7 +379,7 @@ function Whiteboard() {
   }, [editor, collaboration]);
 
   const {
-    showCoordinates,
+    boardInfo,
     mouseWorld,
     bindCanvas,
     interactionRef,
@@ -441,6 +448,15 @@ function Whiteboard() {
       }
     }
   }, [])
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      backgroundAnimationRef.current.pause();
+      if (!window.document.hidden) requestRenderRef.current();
+    };
+    window.document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => window.document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
 
   const handleCreate = () => {
     const name = username.trim();
@@ -814,6 +830,7 @@ function Whiteboard() {
 
 
   const selectBackgroundMode = (mode: BoardBackgroundMode) => {
+    backgroundAnimationRef.current.pause();
     backgroundModeRef.current = mode;
     setBackgroundMode(mode);
     try { window.localStorage.setItem(BACKGROUND_STORAGE_KEY, mode); } catch { /* Browser storage may be disabled. */ }
@@ -937,9 +954,9 @@ function Whiteboard() {
 
       )}
 
-      {showCoordinates && lobbyState === "connected" && (
+      {boardInfo && lobbyState === "connected" && (
         <div className="board-view-overlay">
-          <div className="board-view-title">Board view</div>
+          <div className="board-view-title">Board Info</div>
           <div>x: {mouseWorld?.x.toFixed(2) ?? "—"}</div>
           <div>y: {mouseWorld?.y.toFixed(2) ?? "—"}</div>
           <div className="board-view-id-row">
@@ -959,11 +976,11 @@ function Whiteboard() {
           <div className="board-view-mode-row" role="group" aria-label="Board background">
             <span>Background</span>
             <div className="board-view-mode-buttons">
-              {(["white", "dark"] as const).map(mode => (
+              {BACKGROUND_MODES.map(mode => (
                 <button key={mode} type="button" className="board-view-mode-button"
-                  style={{ backgroundColor: BOARD_BACKGROUND_COLORS[mode].canvas }}
-                  aria-label={`${mode === "white" ? "White" : "Dark"} background`}
-                  title={`${mode === "white" ? "White" : "Dark"} mode`}
+                  style={{ backgroundColor: BOARD_BACKGROUND_COLORS[mode].canvas, backgroundImage: backgroundThumbnail(mode) }}
+                  aria-label={`${BOARD_BACKGROUND_COLORS[mode].label} background`}
+                  title={`${BOARD_BACKGROUND_COLORS[mode].label} mode`}
                   aria-pressed={backgroundMode === mode}
                   onClick={() => selectBackgroundMode(mode)} />
               ))}
