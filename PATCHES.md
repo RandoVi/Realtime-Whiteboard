@@ -2,7 +2,7 @@ Patches file has latest updates on the top.
 
 Update 12/09/26
 fix: apply AI proposals as confirmed board batches
-Status: Uncommitted
+Status: Committed
 
 - Send accepted AI proposals in one socket request and wait for server confirmation before treating them as applied
 - Validate the full command list against a draft board and reject the entire batch if any command or selected source object has changed
