@@ -68,9 +68,21 @@ export function isAiProposalFresh(proposal: AiProposal, current: BoardObject[]):
 }
 
 export function materializeAiPreview(objects: BoardObject[], commands: EditorCommand[]): BoardObject[] {
+  return applyAiCommands(objects, commands).objects;
+}
+
+export function prepareAiCommands(objects: BoardObject[], commands: EditorCommand[]): EditorCommand[] {
+  return applyAiCommands(objects, commands).commands;
+}
+
+function applyAiCommands(objects: BoardObject[], commands: EditorCommand[]): {
+  objects: BoardObject[]; commands: EditorCommand[];
+} {
   const result = structuredClone(objects);
+  const prepared: EditorCommand[] = [];
   for (const raw of commands) {
     const command = fitTextCommand(raw, result);
+    prepared.push(command);
     if (command.type === "createBoardObject") {
       const index = command.beforeObjectId
         ? result.findIndex(object => object.id === command.beforeObjectId) : -1;
@@ -84,5 +96,5 @@ export function materializeAiPreview(objects: BoardObject[], commands: EditorCom
       if (index >= 0) result[index] = { ...result[index]!, ...command.updates } as BoardObject;
     }
   }
-  return result;
+  return { objects: result, commands: prepared };
 }

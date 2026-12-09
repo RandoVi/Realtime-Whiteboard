@@ -299,8 +299,8 @@ export function ChatPanel({ open, onOpen, onClose, messages, aiMessages, proposa
                 <small>{proposal.commands.length} board change{proposal.commands.length === 1 ? "" : "s"}</small>
                 <div className="chat-panel-ai-actions">
                   <button type="button" onClick={onFocusProposal}>View preview</button>
-                  <button type="button" onClick={onRejectProposal}>Reject</button>
-                  <button type="button" onClick={onAcceptProposal}>Accept</button>
+                  <button type="button" onClick={onRejectProposal} disabled={aiBusy}>Reject</button>
+                  <button type="button" onClick={onAcceptProposal} disabled={aiBusy}>{aiBusy ? "Applying…" : "Accept"}</button>
                 </div>
               </div>}
               <form className="chat-panel-composer" onSubmit={event => { event.preventDefault(); void sendAiPrompt(); }}>

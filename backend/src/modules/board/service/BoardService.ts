@@ -1,5 +1,6 @@
 import {  Injectable, Logger, OnApplicationShutdown } from "@nestjs/common";
 import { BoardManager } from "../../../managers/BoardManager";
+import { ObjectManager } from "../../../managers/ObjectManager";
 import { BoardRepository } from "../repository/BoardRepository";
 import { IDLE_TIMEOUT } from "../../../lib/idle-timeout";
 import { BoardUser } from "../../../models/boardUser";
@@ -10,6 +11,22 @@ import { validateObjectType } from "../../../lib/util/validateObjectType";
 import { validateObjectUpdate } from "../../../lib/util/validateObjectUpdate";
 import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
 import { BoardChatMessage } from "../../../models/boardChatMessage";
+import type { BoardObject } from "../schemas/BoardObjectSchema";
+import { plainToInstance } from "class-transformer";
+import type { BoardObject as SharedBoardObject, EditorCommand } from "@whiteboard/common";
+
+function comparable(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(comparable).join(",")}]`;
+    if (value && typeof value === "object") return `{${Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => `${JSON.stringify(key)}:${comparable(item)}`).join(",")}}`;
+    return JSON.stringify(value) ?? "null";
+}
+
+function wireCopy<T>(value: T): T {
+    return JSON.parse(JSON.stringify(value)) as T;
+}
 
 @Injectable()
 export class BoardService implements OnApplicationShutdown {
@@ -50,6 +67,7 @@ export class BoardService implements OnApplicationShutdown {
     private readonly creationLocks = new Set<string>();
 
     private readonly dirtyObjects = new Map<string, ObjectChange>();
+    private readonly dirtyObjectSnapshots = new Map<string, BoardObject[]>();
     private readonly dirtyUsers = new Map<string, UserChange>();
     private readonly dirtyActivity = new Map<string, Date>();
 
@@ -59,6 +77,62 @@ export class BoardService implements OnApplicationShutdown {
 
     private userChangeKey(boardId: string,userId: string,): string {
         return `${boardId}:${userId}`;
+    }
+
+    applyAiBatch(boardId: string, commands: EditorCommand[], sourceObjects: SharedBoardObject[]): void {
+        const board = this.getBoardFromServer(boardId);
+        if (!Array.isArray(commands) || commands.length < 1 || commands.length > 300 ||
+            !Array.isArray(sourceObjects) || sourceObjects.length > 350) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: "Invalid AI batch size" });
+        }
+        const sourceIds = new Set<string>();
+        for (const source of sourceObjects) {
+            const current = source && typeof source.id === "string"
+                ? board.objects.get(source.id) : undefined;
+            if (!source || typeof source.id !== "string" || sourceIds.has(source.id) ||
+                !current || comparable(wireCopy(current)) !== comparable(wireCopy(source))) {
+                throw appError(AppErrorCode.INVALID_INPUT, { details: "Selected objects changed" });
+            }
+            sourceIds.add(source.id);
+        }
+
+        const draft = ObjectManager.fromPersistence(wireCopy(board.objects.getAll()));
+        for (const command of commands) {
+            if (!command || typeof command !== "object") {
+                throw appError(AppErrorCode.INVALID_INPUT, { details: "Invalid AI command" });
+            }
+            if (command.type === "createBoardObject") {
+                const raw = command.boardObject;
+                if (!raw || typeof raw.id !== "string" || draft.has(raw.id) ||
+                    (command.beforeObjectId && !draft.has(command.beforeObjectId))) {
+                    throw appError(AppErrorCode.INVALID_INPUT, { details: "AI create target changed" });
+                }
+                const object = validateObjectType(plainToInstance(BoardObjectDTO, raw));
+                draft.create(object, command.beforeObjectId);
+            } else if (command.type === "updateBoardObject") {
+                const existing = draft.get(command.boardObjectId);
+                const updates = command.updates;
+                if (!existing || !sourceIds.has(command.boardObjectId) || !updates ||
+                    typeof updates !== "object" || "id" in updates || "type" in updates) {
+                    throw appError(AppErrorCode.INVALID_INPUT, { details: "AI update target changed" });
+                }
+                const fields = Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined));
+                validateObjectUpdate(existing, plainToInstance(BoardObjectDTO, fields));
+                draft.update({ id: command.boardObjectId, ...fields });
+            } else {
+                throw appError(AppErrorCode.INVALID_INPUT, { details: "Unsupported AI command" });
+            }
+        }
+
+        const snapshot = wireCopy(draft.getAll());
+        // No live board or dirty change is touched until the whole batch passes.
+        board.objects = draft;
+        board.lastActivity = new Date();
+        for (const [key, change] of this.dirtyObjects) {
+            if (change.boardId === boardId) this.dirtyObjects.delete(key);
+        }
+        this.dirtyObjectSnapshots.set(boardId, snapshot);
+        this.dirtyActivity.set(boardId, board.lastActivity);
     }
 
     async createBoardAndPersist(username: string): Promise<BoardManager> {
@@ -511,11 +585,13 @@ export class BoardService implements OnApplicationShutdown {
 
         try {
         const objectChanges = Array.from(this.dirtyObjects.entries());
+        const objectSnapshots = Array.from(this.dirtyObjectSnapshots.entries());
         const userChanges = Array.from(this.dirtyUsers.entries());
 
         const activityUpdates = Array.from(this.dirtyActivity.entries()).map(([boardId, lastActivity]) => ({boardId,lastActivity,}));
 
         this.dirtyObjects.clear();
+        this.dirtyObjectSnapshots.clear();
         this.dirtyUsers.clear();
         this.dirtyActivity.clear();
 
@@ -535,6 +611,24 @@ export class BoardService implements OnApplicationShutdown {
         const deletedObjects = objectChanges
             .map(([, change]) => change)
             .filter((change) => change.type === 'delete');
+
+        if (objectSnapshots.length > 0) {
+            try {
+                await this.boardRepository.saveManyObjectSnapshots(objectSnapshots.map(([boardId, objects]) => ({
+                    boardId, objects,
+                })));
+            } catch (error) {
+                for (const [boardId, objects] of objectSnapshots) {
+                    if (!this.dirtyObjectSnapshots.has(boardId)) this.dirtyObjectSnapshots.set(boardId, objects);
+                }
+                for (const [key, change] of objectChanges) {
+                    if (!this.dirtyObjects.has(key)) this.dirtyObjects.set(key, change);
+                }
+                throw appError(AppErrorCode.TRANSFORMATION_FAILED, {
+                    details: `Failed to save AI board snapshots. Re-queueing... ${error}`,
+                });
+            }
+        }
 
         if (createdObjects.length > 0) {
             try {

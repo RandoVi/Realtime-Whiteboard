@@ -9,7 +9,7 @@ This document describes the current AI Build feature. AI Build turns a text inst
 3. [board.gateway.ts](./backend/src/modules/board/board.gateway.ts) checks board membership and request limits, resolves the selected IDs to current board objects, and calls [AiBoardService.ts](./backend/src/modules/board/service/AiBoardService.ts). This step does **not** change the board.
 4. The service normally asks Gemini for a JSON proposal, validates it, lays out the objects, and returns a short summary plus board editor commands. One specific request, adding circles behind selected text, is handled directly from the selected text geometry without a Gemini call.
 5. [proposal.ts](./frontend/src/ai/proposal.ts) applies the commands to a copy of the current object list for rendering. The real board document is unchanged. [viewport.ts](./frontend/src/ai/viewport.ts) finds the changed objects and frames them beside chat. The chat shows **View preview**, **Accept** and **Reject** while a preview is pending.
-6. **Accept** rechecks the proposal, then calls `editor.executeBatch(commands)`. This applies and broadcasts the commands and records them as one local undo step. **Reject** discards the preview and restores the previous camera position. Accept keeps the proposal in view. Accepted objects use the board's normal persistence path; the AI chat messages and rejected previews are not saved to MongoDB.
+6. **Accept** rechecks the proposal and sends one `board-ai-apply` request. The server validates every command against a draft of the current board, commits the complete batch in memory only if every command passes, acknowledges the sender, and broadcasts one `board-ai-applied` batch to all board clients. The sender records one local undo step when it receives that batch or the acknowledgment. A retry of the same accepted batch ID is acknowledged without applying it again. **Reject** discards the preview and restores the previous camera position. The buffered persistence path saves the accepted object list in one MongoDB update; the AI chat messages and rejected previews are not saved to MongoDB.
 
 ## What Gemini receives
 
@@ -91,6 +91,7 @@ The browser checks that selected source objects have not changed and that create
 - The system validates board operations and geometry, but it does not fact-check travel times, attractions, prices, arithmetic or other content returned by Gemini.
 - Generated connectors are board objects, not live constraints. Moving a city or card later does not automatically reroute its arrow.
 - AI conversation history exists only in the current browser session. Accepted board edits persist through the normal board storage flow.
+- AI acceptance is atomic in server memory and each MongoDB object-snapshot update. The acknowledgment arrives before the buffered database flush, so a server crash before that flush can still lose the accepted batch, as with other board edits.
 
 ## Relevant code and checks
 

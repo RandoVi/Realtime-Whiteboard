@@ -1,6 +1,16 @@
 Patches file has latest updates on the top.
 
 Update 12/09/26
+fix: apply AI proposals as confirmed board batches
+Status: Uncommitted
+
+- Send accepted AI proposals in one socket request and wait for server confirmation before treating them as applied
+- Validate the full command list against a draft board and reject the entire batch if any command or selected source object has changed
+- Broadcast one accepted batch to every board client, preserve one local undo step for the sender, and recognize retries by batch ID
+- Persist the accepted object list with one MongoDB document update during the normal buffered flush
+- Cover rejected late commands, stale selections, duplicate retries, text geometry preparation, and the MongoDB snapshot operation in focused tests; verify with 118 passing frontend tests and frontend and backend type checking
+
+Update 12/09/26
 fix: improve board readability, text formatting, and collaboration resilience
 Status: Committed
 

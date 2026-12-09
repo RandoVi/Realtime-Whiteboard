@@ -17,6 +17,8 @@ export class SocketCollaboration implements Collaboration {
     private commandHandler?:
         (command: EditorCommand) => void;
 
+    private batchHandler?: (batchId: string, commands: EditorCommand[]) => void;
+
     private userJoinedHandler?: (user: BoardUser) => void;
 
     constructor() {
@@ -31,6 +33,10 @@ export class SocketCollaboration implements Collaboration {
                 );
             }
         );
+
+        socket.on("board-ai-applied", (message: { batchId: string; commands: EditorCommand[] }) => {
+            this.batchHandler?.(message.batchId, message.commands);
+        });
 
         socket.on(
             "user-joined-board",
@@ -120,5 +126,9 @@ export class SocketCollaboration implements Collaboration {
         handler: (command: EditorCommand) => void
     ): void {
         this.commandHandler = handler;
+    }
+
+    onBatch(handler: (batchId: string, commands: EditorCommand[]) => void): void {
+        this.batchHandler = handler;
     }
 }

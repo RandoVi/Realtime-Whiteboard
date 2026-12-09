@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { AnyBulkWriteOperation, Model } from 'mongoose';
 import { Board, BoardDocument } from '../schemas/BoardSchema';
+import type { BoardObject } from '../schemas/BoardObjectSchema';
 import { ObjectChange, UserChange } from '../../../lib/types/BoardChanges';
 
 @Injectable()
@@ -62,6 +63,15 @@ import { ObjectChange, UserChange } from '../../../lib/types/BoardChanges';
 
         const result = await this.boardModel.bulkWrite(bulkOps);
         this.logger.log(`MONGO: Created objects: matched=${result.matchedCount} and modified=${result.modifiedCount}`);
+    }
+    async saveManyObjectSnapshots(changes: { boardId: string; objects: BoardObject[] }[]): Promise<void> {
+        if (changes.length === 0) return;
+        await this.boardModel.bulkWrite(changes.map(change => ({
+            updateOne: {
+                filter: { id: change.boardId },
+                update: { $set: { objects: change.objects }, $inc: { version: 1 } },
+            },
+        })));
     }
     async saveManyUpdatedObjects(changes: Extract<ObjectChange, { type: 'update' }>[],): Promise<void> {
     if (changes.length === 0) {

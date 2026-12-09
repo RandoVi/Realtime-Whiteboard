@@ -13,6 +13,8 @@ export interface Collaboration {
         ) => void
     ): void;
 
+    onBatch(handler: (batchId: string, commands: EditorCommand[]) => void): void;
+
     createBoard(
         username: string,
         callback: (boardState: BoardStateDTO) => void

@@ -39,7 +39,7 @@ import { socket } from "../network/SocketClient";
 import type { BoardChatMessage } from "../types/BoardChatMessage";
 import type { BoardMember } from "../types/BoardMember";
 import { getBoardId } from "../network/board";
-import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "../ai/proposal";
+import { describeAiChanges, isAiProposalFresh, materializeAiPreview, prepareAiCommands, type AiProposal } from "../ai/proposal";
 import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion } from "../ai/viewport";
 import { renderSelection } from "../rendering/renderSelection";
 import { BACKGROUND_MODES, BOARD_BACKGROUND_COLORS, TwinLightAnimation, backgroundThumbnail, isTwinBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
@@ -110,6 +110,9 @@ function Whiteboard() {
   const [aiMessages, setAiMessages] = useState<{ id: string; role: "user" | "assistant"; text: string; createdAt: string }[]>([]);
   const [aiProposal, setAiProposal] = useState<AiProposal | null>(null);
   const aiProposalRef = useRef<AiProposal | null>(null);
+  const aiApplyIdRef = useRef<string | null>(null);
+  const appliedAiBatchIdsRef = useRef(new Set<string>());
+  const aiApplyingRef = useRef(false);
   const aiOriginalCameraRef = useRef<Camera | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
@@ -375,6 +378,28 @@ function Whiteboard() {
 
       }
     );
+    collaboration.onBatch((batchId, commands) => {
+      if (appliedAiBatchIdsRef.current.has(batchId)) return;
+      const own = aiApplyIdRef.current === batchId;
+      const pending = own ? aiProposalRef.current : null;
+      if (own) {
+        aiProposalRef.current = null;
+        setAiProposal(null);
+      }
+      try {
+        editor.executeBatch(commands, { broadcast: false, recordHistory: own });
+        if (own) {
+          appliedAiBatchIdsRef.current.add(batchId);
+          aiOriginalCameraRef.current = null;
+        }
+      } catch (error) {
+        if (pending) {
+          aiProposalRef.current = pending;
+          setAiProposal(pending);
+        }
+        if (!own) throw error;
+      }
+    });
 
   }, [editor, collaboration]);
 
@@ -619,6 +644,7 @@ function Whiteboard() {
         throw new Error("The selected objects changed while AI was working. Please try again.");
       }
       aiProposalRef.current = proposal;
+      aiApplyIdRef.current = crypto.randomUUID();
       setAiProposal(proposal);
       focusAiProposal(proposal);
       setAiMessages(previous => [...previous, {
@@ -637,7 +663,9 @@ function Whiteboard() {
   };
 
   const rejectAiProposal = () => {
+    if (aiApplyingRef.current) return;
     aiProposalRef.current = null;
+    aiApplyIdRef.current = null;
     setAiProposal(null);
     setAiError("");
     if (aiOriginalCameraRef.current) transformRef.current = aiOriginalCameraRef.current;
@@ -645,24 +673,58 @@ function Whiteboard() {
     requestRender();
   };
 
-  const acceptAiProposal = () => {
+  const acceptAiProposal = async () => {
     const proposal = aiProposalRef.current;
-    if (!proposal) return;
+    if (!proposal || aiApplyingRef.current) return;
     if (!isAiProposalFresh(proposal, document.objectsRef.current)) {
       rejectAiProposal();
       setAiError("The selected objects changed. Generate a new preview before applying.");
       return;
     }
+    aiApplyingRef.current = true;
+    setAiBusy(true);
     try {
+      const commands = prepareAiCommands(document.objectsRef.current, proposal.commands);
+      const batchId = aiApplyIdRef.current ?? crypto.randomUUID();
+      aiApplyIdRef.current = batchId;
+      const result = await new Promise<{ ok: boolean; error?: string; objects?: BoardObject[] }>((resolve, reject) => {
+        socket.timeout(10_000).emit("board-ai-apply", {
+          boardId, batchId, commands, sourceObjects: proposal.sourceObjects,
+        }, (error: Error | null, response: { ok: boolean; error?: string; objects?: BoardObject[] }) => {
+          if (error) reject(error);
+          else resolve(response);
+        });
+      });
+      if (!result?.ok) throw new Error(result?.error ?? "Could not apply the preview.");
       aiProposalRef.current = null;
       setAiProposal(null);
-      editor.executeBatch(proposal.commands);
+      if (!appliedAiBatchIdsRef.current.has(batchId)) {
+        try {
+          editor.executeBatch(commands, { broadcast: false });
+        } catch (error) {
+          if (!result.objects) throw error;
+          document.objectsRef.current = result.objects;
+          editor.resetHistory();
+          setDocumentRevision(previous => previous + 1);
+        }
+        appliedAiBatchIdsRef.current.add(batchId);
+      }
+      aiApplyIdRef.current = null;
       aiOriginalCameraRef.current = null;
       requestRender();
     } catch (error) {
-      aiProposalRef.current = proposal;
-      setAiProposal(proposal);
-      setAiError(error instanceof Error ? error.message : "Could not apply the preview.");
+      if (aiApplyIdRef.current && appliedAiBatchIdsRef.current.has(aiApplyIdRef.current)) {
+        aiProposalRef.current = null;
+        setAiProposal(null);
+        aiApplyIdRef.current = null;
+        aiOriginalCameraRef.current = null;
+        setAiError("");
+      } else {
+        setAiError(error instanceof Error ? error.message : "Could not apply the preview.");
+      }
+    } finally {
+      aiApplyingRef.current = false;
+      setAiBusy(false);
     }
   };
 

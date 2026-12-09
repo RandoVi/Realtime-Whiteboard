@@ -19,7 +19,7 @@ import { randomUUID } from "crypto";
 import { AiBoardService, type AiViewport } from "./service/AiBoardService";
 import { describeAiFailure } from "./service/describeAiFailure";
 import { configuredAiModels } from "./service/AiModelProvider";
-import type { BoardObject as SharedBoardObject } from "@whiteboard/common";
+import type { BoardObject as SharedBoardObject, EditorCommand } from "@whiteboard/common";
 
 
 @WebSocketGateway({
@@ -41,6 +41,7 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
 
     private readonly logger = new Logger(BoardGateway.name);
     private readonly aiRequests = new Map<string, number[]>();
+    private readonly appliedAiBatches = new Map<string, number>();
 
     @WebSocketServer()
     io!: Server;
@@ -90,6 +91,39 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                 online: onlineUserIds.has(user.userId),
             })),
         });
+    }
+    @SubscribeMessage("board-ai-apply")
+    handleAiApply(
+        @ConnectedSocket() socket: Socket,
+        @MessageBody() data: { boardId?: string; batchId?: string; commands?: EditorCommand[]; sourceObjects?: SharedBoardObject[] },
+    ): { ok: boolean; error?: string; objects?: SharedBoardObject[] } {
+        try {
+            if (!data || typeof data.boardId !== "string" || typeof data.batchId !== "string" ||
+                !/^[0-9a-f-]{36}$/i.test(data.batchId) ||
+                data.boardId !== socket.data.boardId || !socket.rooms.has(data.boardId)) {
+                throw appError(AppErrorCode.INVALID_INPUT, { details: "Not connected to this board" });
+            }
+            const board = this.boards.getBoardFromServer(data.boardId);
+            if (!board.users.has(socket.data.boardUserId)) {
+                throw appError(AppErrorCode.INVALID_INPUT, { details: "User is not on this board" });
+            }
+            const batchKey = `${board.id}:${socket.data.boardUserId}:${data.batchId}`;
+            if (this.appliedAiBatches.has(batchKey)) {
+                return { ok: true, objects: board.objects.getAll() as SharedBoardObject[] };
+            }
+            this.boards.applyAiBatch(board.id, data.commands!, data.sourceObjects!);
+            this.appliedAiBatches.set(batchKey, Date.now());
+            for (const [key, time] of this.appliedAiBatches) {
+                if (Date.now() - time > 10 * 60_000 || this.appliedAiBatches.size > 1000) {
+                    this.appliedAiBatches.delete(key);
+                }
+            }
+            this.io.to(board.id).emit("board-ai-applied", { batchId: data.batchId, commands: data.commands });
+            return { ok: true, objects: board.objects.getAll() as SharedBoardObject[] };
+        } catch (error) {
+            this.logger.warn(`AI batch rejected: ${error instanceof Error ? error.message : String(error)}`);
+            return { ok: false, error: "The board changed or this preview is invalid. Generate a new preview." };
+        }
     }
     // @RateLimit({
     //     limit: 1,

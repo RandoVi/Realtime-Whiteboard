@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Rectangle } from "@common/shapes";
-import { describeAiChanges, isAiProposalFresh, materializeAiPreview, type AiProposal } from "./proposal";
+import { describeAiChanges, isAiProposalFresh, materializeAiPreview, prepareAiCommands, type AiProposal } from "./proposal";
 
 const rectangle: Rectangle = {
   id: "existing", type: "rectangle", x: 10, y: 20,
@@ -8,7 +8,27 @@ const rectangle: Rectangle = {
   fill: "#ffffff", stroke: "#1E3A5F", strokeWidth: 2,
 };
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("AI proposal preview", () => {
+  it("sends the same fitted text geometry shown in the preview", () => {
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({
+      measureText: (value: string) => ({ width: value.length * 12 }),
+    }) }) });
+    const commands = [{ type: "createBoardObject" as const, boardObject: {
+      id: "text", type: "text" as const, x: 0, y: 0, width: 10, height: 10,
+      rotation: 0, text: "A heading", fontSize: 24, fontFamily: "Arial",
+      fontWeight: 400, fill: "#1F2937",
+    } }];
+    const prepared = prepareAiCommands([], commands);
+    const preview = materializeAiPreview([], commands);
+    expect(prepared[0]?.type).toBe("createBoardObject");
+    if (prepared[0]?.type !== "createBoardObject") return;
+    expect(prepared[0].boardObject).toEqual(preview[0]);
+    if (prepared[0].boardObject.type === "text") {
+      expect(prepared[0].boardObject.width).toBeGreaterThan(10);
+    }
+  });
   it("describes the actual objects in the preview", () => {
     const proposal: AiProposal = {
       summary: "A small diagram", sourceObjects: [rectangle],
