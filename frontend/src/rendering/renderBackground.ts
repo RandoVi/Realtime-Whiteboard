@@ -13,7 +13,8 @@ export const BOARD_BACKGROUND_COLORS: Record<BoardBackgroundMode, BackgroundInfo
   twinAmber: { canvas: "#374151", grid: "#6b7280", label: "Twin Amber" },
 }
 
-export const BACKGROUND_MODES = Object.keys(BOARD_BACKGROUND_COLORS) as BoardBackgroundMode[]
+// Twin gradient modes are temporarily unavailable in the background picker.
+export const BACKGROUND_MODES: BoardBackgroundMode[] = ["white", "dark"]
 
 const TWIN_COLORS: Record<TwinBackgroundMode, readonly [string, string, string, string, string, string]> = {
   twinOcean: ["rgb(54 160 230 / 95%)", "rgb(34 124 199 / 83%)", "rgb(29 102 185 / 78%)", "rgb(24 72 142 / 65%)", "rgb(83 180 232 / 70%)", "rgb(17 47 98 / 55%)"],

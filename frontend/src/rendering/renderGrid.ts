@@ -8,12 +8,17 @@ type Viewport = {
 const GRID_SPACING = 50;
 const CROSS_SIZE = 3;
 
+export type GridMode = "full" | "partial" | "none";
+export const GRID_MODES: GridMode[] = ["full", "partial", "none"];
+
 export function renderGrid(
   ctx: CanvasRenderingContext2D,
   camera: Camera,
   viewport: Viewport,
   color = '#afafaf',
+  mode: GridMode = "partial",
 ) {
+  if (mode === "none") return;
   const { width, height } = viewport;
 
   const topLeft = screenToWorld({ x: 0, y: 0 }, camera);
@@ -28,6 +33,21 @@ export function renderGrid(
   ctx.strokeStyle = color;
 
   ctx.beginPath();
+
+  if (mode === "full") {
+    for (let x = startX; x <= endX; x += GRID_SPACING) {
+      const screenX = x * camera.scale + camera.offsetX;
+      ctx.moveTo(screenX, 0);
+      ctx.lineTo(screenX, height);
+    }
+    for (let y = startY; y <= endY; y += GRID_SPACING) {
+      const screenY = y * camera.scale + camera.offsetY;
+      ctx.moveTo(0, screenY);
+      ctx.lineTo(width, screenY);
+    }
+    ctx.stroke();
+    return;
+  }
 
   for (let x = startX; x <= endX; x += GRID_SPACING) {
     const screenX = x * camera.scale + camera.offsetX;

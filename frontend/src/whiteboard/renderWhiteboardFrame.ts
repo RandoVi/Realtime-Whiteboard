@@ -9,7 +9,7 @@ import { getRenderedObject } from "../objects/getRenderedObjects";
 import { normalizeObject } from "../objects/normalizeObject";
 import { getObjectHandler } from "../objects/registry/getObjectHandler";
 import { BOARD_BACKGROUND_COLORS, isTwinBackground, renderBackground, type BoardBackgroundMode, type TwinLightAnimation } from "../rendering/renderBackground";
-import { renderGrid } from "../rendering/renderGrid";
+import { renderGrid, type GridMode } from "../rendering/renderGrid";
 import { renderObjects } from "../rendering/renderObjects";
 import { renderSelection } from "../rendering/renderSelection";
 import { renderSelectionRectangle } from "../rendering/renderSelectionRectangle";
@@ -24,6 +24,7 @@ type SceneArgs = {
   remotePresence: Map<string, RemotePresence>;
   localLasers: Laser[];
   backgroundMode?: BoardBackgroundMode;
+  gridMode?: GridMode;
   backgroundAnimation?: TwinLightAnimation;
   time?: number;
 };
@@ -49,6 +50,7 @@ export function renderWhiteboardScene({
   remotePresence,
   localLasers,
   backgroundMode = "white",
+  gridMode = "partial",
   backgroundAnimation,
   time,
 }: SceneArgs): ReturnType<typeof renderObjects> {
@@ -58,7 +60,7 @@ export function renderWhiteboardScene({
   context.clearRect(0, 0, width, height);
   renderBackground(context, { width, height }, backgroundMode, backgroundAnimation, time);
   if (!isTwinBackground(backgroundMode)) {
-    renderGrid(context, camera, { width, height }, BOARD_BACKGROUND_COLORS[backgroundMode].grid);
+    renderGrid(context, camera, { width, height }, BOARD_BACKGROUND_COLORS[backgroundMode].grid, gridMode);
   }
 
   return renderObjects(

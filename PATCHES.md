@@ -1,8 +1,17 @@
 Patches file has latest updates on the top.
 
+Update 12/14/26
+feat(frontend): add board grid choices and pause twin backgrounds
+Status: Committed
+
+- Hide Twin Ocean, Twin Violet, and Twin Amber from the background picker; restore White when a hidden mode was saved locally
+- Add Full, Partial, and No grid choices below Background using the same button size; keep Partial as the default and save the choice in browser local storage
+- Draw Full grid lines at the existing world-space spacing and skip grid drawing for No grid
+- Verify with a frontend build, focused grid tests, and lint (existing hook dependency warnings)
+
 Update 12/09/26
 fix: retry AI proposals that fail board validation
-Status: Uncommitted
+Status: Committed
 
 - Request one corrected proposal with the validator's reason when a model returns invalid board operations
 - Keep the original instruction and a shared 54-second model budget; validate the correction fully and stop after one retry

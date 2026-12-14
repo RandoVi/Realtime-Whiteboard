@@ -121,3 +121,17 @@
   outline: 2px solid var(--brand-orange);
   outline-offset: 2px;
 }
+
+.board-view-grid-button {
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+
+.board-view-grid-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #6b7280;
+  stroke-width: 1;
+}

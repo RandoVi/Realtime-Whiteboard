@@ -43,8 +43,10 @@ import { describeAiChanges, isAiProposalFresh, materializeAiPreview, prepareAiCo
 import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion } from "../ai/viewport";
 import { renderSelection } from "../rendering/renderSelection";
 import { BACKGROUND_MODES, BOARD_BACKGROUND_COLORS, TwinLightAnimation, backgroundThumbnail, isTwinBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
+import { GRID_MODES, type GridMode } from "../rendering/renderGrid";
 
 const BACKGROUND_STORAGE_KEY = "whiteboard.backgroundMode";
+const GRID_STORAGE_KEY = "whiteboard.gridMode";
 
 function savedBackgroundMode(): BoardBackgroundMode {
   try {
@@ -52,6 +54,15 @@ function savedBackgroundMode(): BoardBackgroundMode {
     return BACKGROUND_MODES.find(mode => mode === saved) ?? "white";
   } catch {
     return "white";
+  }
+}
+
+function savedGridMode(): GridMode {
+  try {
+    const saved = window.localStorage.getItem(GRID_STORAGE_KEY);
+    return GRID_MODES.find(mode => mode === saved) ?? "partial";
+  } catch {
+    return "partial";
   }
 }
 
@@ -74,6 +85,8 @@ const COLOR_SHAPE_TOOLS = new Set<Tool>(["rectangle", "circle", "triangle", "arr
 function Whiteboard() {
   const [backgroundMode, setBackgroundMode] = useState<BoardBackgroundMode>(savedBackgroundMode);
   const backgroundModeRef = useRef(backgroundMode);
+  const [gridMode, setGridMode] = useState<GridMode>(savedGridMode);
+  const gridModeRef = useRef(gridMode);
   const backgroundAnimationRef = useRef(new TwinLightAnimation());
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const transformRef = useRef<Camera>({
@@ -240,6 +253,7 @@ function Whiteboard() {
       remotePresence: remotePresence.current,
       localLasers: localLasers.current,
       backgroundMode: backgroundModeRef.current,
+      gridMode: gridModeRef.current,
       backgroundAnimation: backgroundAnimationRef.current,
       time: performance.now(),
     });
@@ -899,6 +913,13 @@ function Whiteboard() {
     requestRender();
   };
 
+  const selectGridMode = (mode: GridMode) => {
+    gridModeRef.current = mode;
+    setGridMode(mode);
+    try { window.localStorage.setItem(GRID_STORAGE_KEY, mode); } catch { /* Browser storage may be disabled. */ }
+    requestRender();
+  };
+
   return (
     <div className='whiteboard-page' style={{ backgroundColor: BOARD_BACKGROUND_COLORS[backgroundMode].canvas }}>
       <canvas
@@ -1045,6 +1066,24 @@ function Whiteboard() {
                   title={`${BOARD_BACKGROUND_COLORS[mode].label} mode`}
                   aria-pressed={backgroundMode === mode}
                   onClick={() => selectBackgroundMode(mode)} />
+              ))}
+            </div>
+          </div>
+          <div className="board-view-mode-row" role="group" aria-label="Board grid">
+            <span>Grid</span>
+            <div className="board-view-mode-buttons">
+              {GRID_MODES.map(mode => (
+                <button key={mode} type="button" className="board-view-mode-button board-view-grid-button"
+                  aria-label={`${mode === "none" ? "No" : mode === "full" ? "Full" : "Partial"} grid`}
+                  title={`${mode === "none" ? "No" : mode === "full" ? "Full" : "Partial"} grid`}
+                  aria-pressed={gridMode === mode}
+                  onClick={() => selectGridMode(mode)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    {mode === "full" && <path d="M6 0v24M12 0v24M18 0v24M0 6h24M0 12h24M0 18h24" />}
+                    {mode === "partial" && <path d="M4 6h4M6 4v4M10 6h4M12 4v4M16 6h4M18 4v4M4 12h4M6 10v4M10 12h4M12 10v4M16 12h4M18 10v4M4 18h4M6 16v4M10 18h4M12 16v4M16 18h4M18 16v4" />}
+                    {mode === "none" && <path d="M6 0v24M12 0v24M18 0v24M0 6h24M0 12h24M0 18h24M2 22 22 2" />}
+                  </svg>
+                </button>
               ))}
             </div>
           </div>
