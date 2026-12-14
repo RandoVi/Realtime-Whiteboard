@@ -1,6 +1,14 @@
 Patches file has latest updates on the top.
 
 Update 12/09/26
+fix: retry AI proposals that fail board validation
+Status: Uncommitted
+
+- Request one corrected proposal with the validator's reason when a model returns invalid board operations
+- Keep the original instruction and a shared 54-second model budget; validate the correction fully and stop after one retry
+- Cover successful correction and repeated invalid output in backend tests; verify with 74 passing AI service tests and backend type checking
+
+Update 12/09/26
 fix: apply AI proposals as confirmed board batches
 Status: Committed
 

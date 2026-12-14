@@ -1,13 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { getYoutubeVideo, type BoardObject, type EditorCommand } from "@whiteboard/common";
-import { appError, AppErrorCode } from "../../../lib/errors/app.exception";
+import { appError, AppErrorCode, AppException } from "../../../lib/errors/app.exception";
 import { connectObjects, fitIllustration, fitObjectToSlot, makeConnectorLabel, makeShapeLabel, makeSketchConnector, placeObject, planLayout, visualBox,
     type LayoutBox, type LayoutRequest } from "./AiLayout";
 import { buildPreset, type PresetType } from "./AiPresets";
 import { exampleThreeGenerationFamily } from "./AiStructuredPresets";
 import { exampleExtensiveFamily, singleChildFamily } from "./AiExtendedFamilyExample";
-import { requestAiModel } from "./AiModelProvider";
+import { AI_MODEL_TIMEOUT_MS, requestAiModel } from "./AiModelProvider";
 
 export type AiViewport = { x: number; y: number; width: number; height: number };
 
@@ -621,8 +621,8 @@ export class AiBoardService {
             `User instruction: ${instruction}`,
         ].join("\n");
 
-        const { raw, finishReason } = await requestAiModel(prompt);
-
+        const deadline = Date.now() + AI_MODEL_TIMEOUT_MS;
+        const validateResponse = (raw: string, finishReason?: string) => {
         let parsed: unknown;
         try { parsed = JSON.parse(raw); }
         catch { throw appError(AppErrorCode.INVALID_STATE, {
@@ -865,5 +865,21 @@ export class AiBoardService {
             throw appError(AppErrorCode.INVALID_INPUT, { details: "Gemini proposed too many board objects" });
         }
         return { summary, commands: [...connectorCommands, ...commands], sourceObjects: structuredClone(selected) };
+        };
+
+        const firstResponse = await requestAiModel(prompt, process.env, deadline - Date.now());
+        try {
+            return validateResponse(firstResponse.raw, firstResponse.finishReason);
+        } catch (error) {
+            if (!(error instanceof AppException) || error.code !== AppErrorCode.INVALID_INPUT ||
+                deadline - Date.now() < 2_000) throw error;
+            const feedback = (error.details ?? "The operations did not pass board validation").slice(0, 500);
+            const repairPrompt = `${prompt}\n\nYour previous JSON proposal was rejected by the board validator: ${feedback}. ` +
+                "Return a complete corrected JSON proposal for the same user instruction. " +
+                "Preserve the requested content and follow all schema, reference, size, and layout rules above. " +
+                "Return JSON only, with no explanation.";
+            const corrected = await requestAiModel(repairPrompt, process.env, deadline - Date.now());
+            return validateResponse(corrected.raw, corrected.finishReason);
+        }
     }
 }

@@ -82,6 +82,8 @@ If all providers, validation or layout fail, [describeAiFailure.ts](./backend/sr
 
 If every Gemini attempt returns 503 and time remains in the request budget, the provider retries the first enabled Gemini model once after a short delay. Failure diagnostics include each model's safe HTTP status or error code. A rejected Grok fallback key is reported separately from Gemini overload; set `AI_DISABLED_MODELS` to the Grok model name until a working key is available.
 
+If the model returns valid JSON but the board rejects its operations, the service sends the validation reason with the original instruction and requests one complete corrected proposal. It validates the correction again and stops after that attempt. Both requests share the same 54-second server budget; if too little time remains, the original validation error is returned.
+
 The browser checks that selected source objects have not changed and that created IDs are unused before showing or accepting a proposal. It also clears a pending preview if those checks fail after a board update. The check is based on selected objects; unrelated board changes can still affect available space while a preview is open.
 
 ## Current gaps

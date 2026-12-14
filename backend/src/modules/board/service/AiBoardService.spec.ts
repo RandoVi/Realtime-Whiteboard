@@ -22,8 +22,9 @@ async function withModelOutput(output: unknown, run: () => Promise<void>,
         const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
         assert.deepEqual(request.generationConfig, { responseMimeType: "application/json" });
         inspectRequest?.(request);
+        const responseOutput = typeof output === "function" ? (output as () => unknown)() : output;
         return new Response(JSON.stringify({
-            candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }],
+            candidates: [{ content: { parts: [{ text: JSON.stringify(responseOutput) }] } }],
         }), { status: 200 });
     };
     try { await run(); }
@@ -33,6 +34,36 @@ async function withModelOutput(output: unknown, run: () => Promise<void>,
         else process.env.GEMINI_API_KEY = previousKey;
     }
 }
+
+test("AI repairs one semantically invalid proposal using validator feedback", async () => {
+    let calls = 0;
+    const prompts: string[] = [];
+    await withModelOutput(() => ++calls === 1
+        ? { operations: [{ action: "create", objectType: "rectangle", width: "wide" }] }
+        : { operations: [{ action: "create", objectType: "rectangle", width: 120, height: 80 }] },
+    async () => {
+        const proposal = await new AiBoardService().propose("Draw a rectangle", [], viewport);
+        assert.equal(calls, 2);
+        assert.equal(proposal.commands.length, 1);
+        assert.equal(proposal.commands[0]?.type, "createBoardObject");
+        assert.match(prompts[1]!, /previous JSON proposal was rejected/);
+        assert.match(prompts[1]!, /width/);
+    }, request => {
+        const contents = request.contents as { parts: { text: string }[] }[];
+        prompts.push(contents[0]!.parts[0]!.text);
+    });
+});
+
+test("AI stops after one failed repair attempt", async () => {
+    let calls = 0;
+    await withModelOutput(() => {
+        calls++;
+        return { operations: [{ action: "create", objectType: "rectangle", width: "wide" }] };
+    }, async () => {
+        await assert.rejects(new AiBoardService().propose("Draw a rectangle", [], viewport), /Invalid input/);
+        assert.equal(calls, 2);
+    });
+});
 
 test("AI creates without receiving board objects when selection is empty", async () => {
     await withModelOutput({ summary: "Add a heading", operations: [{

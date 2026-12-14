@@ -10,7 +10,7 @@ const DEFAULT_GEMINI_MODELS = [
     "gemini-3.8-flash",
 ];
 const DEFAULT_GROK_MODEL = "grok-4.7";
-const TOTAL_TIMEOUT_MS = 54_000;
+export const AI_MODEL_TIMEOUT_MS = 54_000;
 
 function modelList(value: string | undefined, allMeansAny: boolean): Set<string> | null {
     if (!value) return null;
@@ -90,13 +90,14 @@ async function attempt(candidate: Candidate, prompt: string, timeoutMs: number):
     return { raw, ...(finishReason ? { finishReason } : {}) };
 }
 
-export async function requestAiModel(prompt: string, env: NodeJS.ProcessEnv = process.env): Promise<ModelResponse> {
+export async function requestAiModel(prompt: string, env: NodeJS.ProcessEnv = process.env,
+    totalTimeoutMs = AI_MODEL_TIMEOUT_MS): Promise<ModelResponse> {
     const candidates = configuredAiModels(env);
     if (candidates.length === 0) throw appError(AppErrorCode.INVALID_STATE, {
         details: "No AI models are available. Configure GEMINI_API_KEY or XAI_API_KEY and enable a model.",
     });
     const attempts: Attempt[] = [];
-    const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+    const deadline = Date.now() + totalTimeoutMs;
     const tryCandidate = async (candidate: Candidate, timeoutMs: number): Promise<ModelResponse | null> => {
         try { return await attempt(candidate, prompt, timeoutMs); }
         catch (error) {
