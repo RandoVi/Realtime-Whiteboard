@@ -2,7 +2,7 @@ Patches file has latest updates on the top.
 
 Update 12/17/26
 fix: improve uploaded image size and resizing
-Status: Uncommitted
+Status: Committed
 
 - Place new images at the center of the uploader's viewport and fit them to most of its visible area without enlarging beyond the source's native pixel size
 - Keep image proportions while resizing and add an inspector action to restore an existing image to its original resolution
@@ -11,7 +11,7 @@ Status: Uncommitted
 
 Update 12/17/26
 feat: add Cloudinary board images and 12-hour board expiry
-Status: Uncommitted
+Status: Committed
 
 - Upload PNG, JPEG, GIF, and WebP images up to 5 MB through the backend to board-specific Cloudinary paths; display them as shared, selectable canvas objects
 - Expire boards 12 hours after creation, delete their Cloudinary images before deleting MongoDB records, and retry failed cleanup every 30 seconds
