@@ -9,6 +9,7 @@ import type { AiBoardService } from "./service/AiBoardService";
 import { BoardService } from "./service/BoardService";
 import type { WsConnectionLimitService } from "../../lib/rate-limit/ws-connection-limit-service";
 import { BoardGateway } from "./board.gateway";
+import type { BoardImages } from "./service/BoardImages";
 
 test("a reorder arriving after another user deletes an object keeps the board usable", async () => {
     const persisted: string[] = [];
@@ -18,7 +19,7 @@ test("a reorder arriving after another user deletes an object keeps the board us
         },
         saveManyActivityUpdates: async () => {},
     } as unknown as BoardRepository;
-    const service = new BoardService(repository);
+    const service = new BoardService(repository, {} as BoardImages);
     try {
         const board = new BoardManager("board-1", "owner-1");
         for (const id of ["deleted", "kept", "other"]) {
@@ -33,7 +34,7 @@ test("a reorder arriving after another user deletes an object keeps the board us
                 emit: (event: string, data: unknown) => emitted.push({ event, data }),
             }) },
         } as unknown as Socket;
-        const gateway = new BoardGateway(service, {} as WsConnectionLimitService, {} as AiBoardService);
+        const gateway = new BoardGateway(service, {} as WsConnectionLimitService, {} as AiBoardService, {} as BoardImages);
         const command = (value: { type: "bringBoardObjectToFront"; boardObjectId: string } |
             { type: "bringBoardObjectsToFront"; boardObjectIds: string[] }) => ({
             id: "command-1", userId: "user-2", boardId: board.id, command: value,

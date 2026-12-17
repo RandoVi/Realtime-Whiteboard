@@ -115,5 +115,13 @@ export class BoardObjectDTO {
     @IsOptional()
     @IsString()
     background?: string;
+
+    @IsOptional()
+    @IsString()
+    url?: string;
+
+    @IsOptional()
+    @IsString()
+    publicId?: string;
     
 }

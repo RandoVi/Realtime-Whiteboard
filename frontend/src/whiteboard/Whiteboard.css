@@ -135,3 +135,34 @@
   stroke: #6b7280;
   stroke-width: 1;
 }
+
+.board-image-upload-button {
+  position: fixed;
+  bottom: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 14px;
+  border: 1px solid #d5d9e3;
+  border-radius: 12px;
+  background: #fff;
+  color: #17213a;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 3px 12px #11182720;
+}
+.board-image-upload-button:disabled { opacity: .6; cursor: wait; }
+.board-image-upload-error {
+  position: fixed;
+  bottom: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(90vw, 430px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff3f0;
+  color: #a1271b;
+  font-size: 13px;
+}

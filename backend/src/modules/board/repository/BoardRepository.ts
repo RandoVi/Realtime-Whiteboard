@@ -31,10 +31,12 @@ import { ObjectChange, UserChange } from '../../../lib/types/BoardChanges';
         return exists > 0;
     }
 
-    async deleteExpiredBoards(cutoff: Date) {
-        return this.boardModel.deleteMany({
-            lastActivity: { $lt: cutoff },
-        }).exec();
+    async findExpiredBoards(cutoff: Date): Promise<BoardDocument[]> {
+        return this.boardModel.find({ createdAt: { $lte: cutoff } }).exec();
+    }
+
+    async deleteExpiredBoard(id: string, cutoff: Date) {
+        return this.boardModel.deleteOne({ id, createdAt: { $lte: cutoff } }).exec();
     }
 
     async saveManyCreatedObjects(changes: Extract<ObjectChange, { type: 'create' }>[],): Promise<void> {

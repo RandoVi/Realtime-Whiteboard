@@ -1,5 +1,5 @@
 
-import type { Arrow, Circle, Laser, Rectangle, Stroke, Triangle, Textbox, CanvasText } from "@common/shapes";
+import type { Arrow, Circle, Laser, Rectangle, Stroke, Triangle, Textbox, CanvasText, BoardImage } from "@common/shapes";
 
 
 
@@ -12,4 +12,4 @@ export type InteractionObjectUpdate =
     | Partial<Arrow>
     | Partial<Textbox>
     | Partial<CanvasText>
-    
+    | Partial<BoardImage>

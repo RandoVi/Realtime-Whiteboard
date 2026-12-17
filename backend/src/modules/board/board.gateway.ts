@@ -20,10 +20,13 @@ import { AiBoardService, type AiViewport } from "./service/AiBoardService";
 import { describeAiFailure } from "./service/describeAiFailure";
 import { configuredAiModels } from "./service/AiModelProvider";
 import type { BoardObject as SharedBoardObject, EditorCommand } from "@whiteboard/common";
+import { BoardImages } from './service/BoardImages';
+import { placeUploadedImage } from './service/placeUploadedImage';
 
 
 @WebSocketGateway({
     transports: ["websocket"],
+    maxHttpBufferSize: 8 * 1024 * 1024,
     cors: {
         origin: "http://localhost:5173",
         credentials: true,
@@ -37,6 +40,7 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         private readonly boards: BoardService,
         private readonly connectionLimit: WsConnectionLimitService,
         private readonly ai: AiBoardService,
+        private readonly images: BoardImages,
     ) {}
 
     private readonly logger = new Logger(BoardGateway.name);
@@ -91,6 +95,43 @@ export class BoardGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
                 online: onlineUserIds.has(user.userId),
             })),
         });
+    }
+
+    @SubscribeMessage('board-image-upload')
+    async handleImageUpload(
+        @ConnectedSocket() socket: Socket,
+        @MessageBody() data: { boardId?: string; base64?: string; x?: number; y?: number;
+            viewportWidth?: number; viewportHeight?: number; zoom?: number },
+    ) {
+        try {
+            if (!data || typeof data.boardId !== 'string' || data.boardId !== socket.data.boardId ||
+                !socket.rooms.has(data.boardId) || !Number.isFinite(data.x) || !Number.isFinite(data.y)) {
+                throw new Error('Not connected to this board');
+            }
+            const board = this.boards.getBoardFromServer(data.boardId);
+            if (!board.users.has(socket.data.boardUserId)) throw new Error('User is not on this board');
+            const uploaded = await this.images.upload(board.id, data.base64);
+            const placement = placeUploadedImage(uploaded.width, uploaded.height,
+                data.x!, data.y!, data.viewportWidth, data.viewportHeight, data.zoom);
+            const object = plainToInstance(BoardObjectDTO, {
+                id: randomUUID(), type: 'image', ...placement,
+                rotation: 0, url: uploaded.url, publicId: uploaded.publicId,
+            });
+            try {
+                await this.boards.createObjectInBoard(board.id, object);
+            } catch (error) {
+                await this.images.deleteImage(uploaded.publicId);
+                throw error;
+            }
+            this.io.to(board.id).emit('boardObjectCommand', {
+                id: randomUUID(), boardId: board.id, userId: socket.data.boardUserId,
+                command: { type: 'createBoardObject', boardObject: object },
+            });
+            return { ok: true };
+        } catch (error) {
+            this.logger.warn(`Image upload rejected: ${error instanceof Error ? error.message : String(error)}`);
+            return { ok: false, error: error instanceof Error ? error.message : 'Image upload failed' };
+        }
     }
     @SubscribeMessage("board-ai-apply")
     handleAiApply(

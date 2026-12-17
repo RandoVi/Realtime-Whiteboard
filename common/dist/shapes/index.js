@@ -22,4 +22,5 @@ __exportStar(require("./Stroke"), exports);
 __exportStar(require("./Triangle"), exports);
 __exportStar(require("./Textbox"), exports);
 __exportStar(require("./CanvasText"), exports);
+__exportStar(require("./BoardImage"), exports);
 //# sourceMappingURL=index.js.map

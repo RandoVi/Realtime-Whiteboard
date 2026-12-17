@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Socket } from "socket.io";
 import { BoardGateway } from "./board.gateway";
+import type { BoardImages } from "./service/BoardImages";
 import type { BoardService } from "./service/BoardService";
 import type { AiBoardService } from "./service/AiBoardService";
 import type { WsConnectionLimitService } from "../../lib/rate-limit/ws-connection-limit-service";
 
 test("AI request failures are logged with a reference and without the prompt", async () => {
-    const gateway = new BoardGateway({} as BoardService, {} as WsConnectionLimitService, {} as AiBoardService);
+    const gateway = new BoardGateway({} as BoardService, {} as WsConnectionLimitService, {} as AiBoardService, {} as BoardImages);
     const logs: string[] = [];
     (gateway as unknown as { logger: { warn: (entry: string) => void; error: (entry: string) => void } }).logger = {
         warn: entry => logs.push(entry),

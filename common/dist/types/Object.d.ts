@@ -6,8 +6,9 @@ import type { Stroke } from '../shapes/Stroke';
 import type { Textbox } from '../shapes/Textbox';
 import type { Triangle } from '../shapes/Triangle';
 import type { CanvasText } from '../shapes/CanvasText';
-export type BoardObject = Rectangle | Stroke | Circle | Triangle | Laser | Arrow | Textbox | CanvasText;
-export type RotatableObject = Rectangle | Circle | Triangle | Textbox | Arrow | CanvasText;
+import type { BoardImage } from '../shapes/BoardImage';
+export type BoardObject = Rectangle | Stroke | Circle | Triangle | Laser | Arrow | Textbox | CanvasText | BoardImage;
+export type RotatableObject = Rectangle | Circle | Triangle | Textbox | Arrow | CanvasText | BoardImage;
 export type Point = {
     x: number;
     y: number;

@@ -44,6 +44,7 @@ import { fitCameraToAiRegion, getAiChangeRegion, isAiRegionVisible, planAiRegion
 import { renderSelection } from "../rendering/renderSelection";
 import { BACKGROUND_MODES, BOARD_BACKGROUND_COLORS, TwinLightAnimation, backgroundThumbnail, isTwinBackground, type BoardBackgroundMode } from "../rendering/renderBackground";
 import { GRID_MODES, type GridMode } from "../rendering/renderGrid";
+import { onBoardImageLoaded } from "../objects/image/imageHandler";
 
 const BACKGROUND_STORAGE_KEY = "whiteboard.backgroundMode";
 const GRID_STORAGE_KEY = "whiteboard.gridMode";
@@ -89,6 +90,9 @@ function Whiteboard() {
   const gridModeRef = useRef(gridMode);
   const backgroundAnimationRef = useRef(new TwinLightAnimation());
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState('');
   const transformRef = useRef<Camera>({
     scale: 1,
     offsetX: 0,
@@ -333,6 +337,7 @@ function Whiteboard() {
       }
     });
   };
+  onBoardImageLoaded(requestRender);
   const requestRenderRef = useRef(requestRender);
   requestRenderRef.current = requestRender;
 
@@ -920,6 +925,42 @@ function Whiteboard() {
     requestRender();
   };
 
+  const uploadBoardImage = async (file: File) => {
+    setImageError('');
+    if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+      setImageError('Choose a PNG, JPEG, GIF, or WebP image up to 5 MB.');
+      return;
+    }
+    setImageUploading(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the image'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+        reader.readAsDataURL(file);
+      });
+      const center = screenToWorld({ x: viewportRef.current.width / 2,
+        y: viewportRef.current.height / 2 }, transformRef.current);
+      const result = await new Promise<{ ok: boolean; error?: string }>((resolve, reject) => {
+        socket.timeout(45_000).emit('board-image-upload', {
+          boardId, base64, x: center.x, y: center.y,
+          viewportWidth: viewportRef.current.width,
+          viewportHeight: viewportRef.current.height,
+          zoom: transformRef.current.scale,
+        },
+          (error: Error | null, response: { ok: boolean; error?: string }) => {
+            if (error) reject(error);
+            else resolve(response);
+          });
+      });
+      if (!result?.ok) throw new Error(result?.error ?? 'Image upload failed');
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Image upload failed');
+    } finally {
+      setImageUploading(false);
+    }
+  };
+
   return (
     <div className='whiteboard-page' style={{ backgroundColor: BOARD_BACKGROUND_COLORS[backgroundMode].canvas }}>
       <canvas
@@ -997,6 +1038,19 @@ function Whiteboard() {
           !showShapeMenu
         }
       />
+      {lobbyState === 'connected' && <>
+        <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+          hidden onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void uploadBoardImage(file);
+          }} />
+        <button type="button" className="board-image-upload-button" disabled={imageUploading}
+          onClick={() => imageInputRef.current?.click()}>
+          {imageUploading ? 'Uploading image…' : '＋ Image'}
+        </button>
+        {imageError && <div className="board-image-upload-error" role="alert">{imageError}</div>}
+      </>}
       {lobbyState === "connected" && (
         <ChatPanel
           open={chatOpen}

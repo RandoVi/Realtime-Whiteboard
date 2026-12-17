@@ -20,6 +20,8 @@ The app uses these default addresses: frontend `http://localhost:5173`, API/sock
 
 AI Build uses the Gemini API from the backend. Set `GEMINI_API_KEY` in the backend process environment to enable it; the key must stay out of the frontend and source control. The default model is `gemini-3.1-flash-lite`, and `GEMINI_MODEL` can override it. The API key and free-tier access are managed in [Google AI Studio](https://aistudio.google.com/apikey). Without a key, board chat and drawing still work, but AI Build shows a configuration error.
 
+Image uploads use Cloudinary. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment (or in the environment used by Docker Compose). Keep the API secret on the server. Connected users can add PNG, JPEG, GIF, or WebP images up to 5 MB with the **Image** button. Boards expire 12 hours after creation; the backend checks every 30 seconds, deletes that board's Cloudinary images, then deletes the board from MongoDB. Failed Cloudinary deletion is retried at the next check. Cloudinary CDN caches may briefly retain delivered copies after deletion, and enabled backups retain deleted assets.
+
 When AI Build fails, chat shows an error and a reference ID. Match that ID to the structured backend log entry for the likely cause, provider status, and safe response diagnostics. With Docker, use `docker compose logs --tail=100 backend`; local development writes the same entries to the backend terminal. The logs omit API keys, instructions, and generated board content.
 
 ## Run locally

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState, type MutableRefObject } from "react";
 import type { Editor } from "../../editor/Editor";
 import type { BoardObject } from "@common/types";
 import type { Interaction } from "../../interaction/Interaction";
@@ -39,10 +39,22 @@ export function ObjectInspector({
     selectedObjectId,
     interactionRef.current,
   );
+  const [imageSource, setImageSource] = useState<{ url: string; width: number; height: number } | null>(null);
+  const imageUrl = object?.type === 'image' ? object.url : null;
+  useEffect(() => {
+    if (!imageUrl) return;
+    const image = new Image();
+    image.onload = () => setImageSource({ url: imageUrl, width: image.naturalWidth,
+      height: image.naturalHeight });
+    image.src = imageUrl;
+    return () => { image.onload = null; };
+  }, [imageUrl]);
 
   if (!object) {
     return null;
   }
+  const nativeScale = imageSource ? Math.min(1, 10000 / imageSource.width,
+    10000 / imageSource.height) : 1;
 
   return (
     <aside className="object-inspector">
@@ -60,6 +72,23 @@ export function ObjectInspector({
         object={object}
         editor={editor}
       />
+      {object.type === 'image' && imageSource?.url === object.url && (
+        <section className="inspector-section">
+          <h4>Image resolution</h4>
+          <div className="inspector-image-source">Original: {imageSource.width} × {imageSource.height} px</div>
+          {(object.width > imageSource.width || object.height > imageSource.height) &&
+            <div className="inspector-image-source">This image exceeds its original size. A larger source will look sharper.</div>}
+          <button type="button" className="inspector-image-original" onClick={() => editor.execute({
+            type: 'updateBoardObject', boardObjectId: object.id,
+            updates: {
+              x: object.x + (object.width - imageSource.width * nativeScale) / 2,
+              y: object.y + (object.height - imageSource.height * nativeScale) / 2,
+              width: imageSource.width * nativeScale,
+              height: imageSource.height * nativeScale,
+            },
+          })}>Use original size</button>
+        </section>
+      )}
 
       <PropertySection
         title="Appearance"

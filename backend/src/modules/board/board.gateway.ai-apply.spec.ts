@@ -11,6 +11,7 @@ import type { AiBoardService } from "./service/AiBoardService";
 import { BoardService } from "./service/BoardService";
 import type { WsConnectionLimitService } from "../../lib/rate-limit/ws-connection-limit-service";
 import { BoardGateway } from "./board.gateway";
+import type { BoardImages } from "./service/BoardImages";
 
 const rectangle = (id: string): Extract<BoardObject, { type: "rectangle" }> => ({
     id, type: "rectangle", x: 0, y: 0, width: 100, height: 60,
@@ -24,7 +25,7 @@ test("AI apply rejects a later invalid command without applying an earlier one",
             savedSnapshots.push(changes);
         },
         saveManyActivityUpdates: async () => {},
-    } as unknown as BoardRepository);
+    } as unknown as BoardRepository, {} as BoardImages);
     try {
         const board = new BoardManager("board-1", "user-1");
         board.addUser(new BoardUser("user-1", "Alice"));
@@ -35,7 +36,7 @@ test("AI apply rejects a later invalid command without applying an earlier one",
             data: { boardId: board.id, boardUserId: "user-1" }, rooms: new Set([board.id]),
             broadcast: { to: () => ({ emit: (_event: string, value: unknown) => emitted.push(value) }) },
         } as unknown as Socket;
-        const gateway = new BoardGateway(service, {} as WsConnectionLimitService, {} as AiBoardService);
+        const gateway = new BoardGateway(service, {} as WsConnectionLimitService, {} as AiBoardService, {} as BoardImages);
         gateway.io = { to: () => ({ emit: (_event: string, value: unknown) => emitted.push(value) }) } as unknown as Server;
         const batchId = "00000000-0000-4000-8000-000000000001";
         const first: EditorCommand = { type: "createBoardObject", boardObject: rectangle("first") };

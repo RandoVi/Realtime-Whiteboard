@@ -16,6 +16,7 @@ import { validateTextbox } from "./validators/validateTextbox";
 import { validateTextboxUpdate } from "./validators/validateTextboxUpdate";
 import { validateTriangle } from "./validators/validateTriangle";
 import { validateTriangleUpdate } from "./validators/validateTriangleUpdate";
+import { validateImage, validateImageUpdate } from "./validators/validateImage";
 
 type PersistedShapeType = Exclude<SharedBoardObject["type"], "laser">;
 
@@ -32,6 +33,7 @@ export const shapeValidators = {
   text: { create: validateText, update: validateTextUpdate },
   textbox: { create: validateTextbox, update: validateTextboxUpdate },
   triangle: { create: validateTriangle, update: validateTriangleUpdate },
+  image: { create: validateImage, update: validateImageUpdate },
 } satisfies Record<PersistedShapeType, ShapeValidator>;
 
 export function getShapeValidator(type: string): ShapeValidator | undefined {

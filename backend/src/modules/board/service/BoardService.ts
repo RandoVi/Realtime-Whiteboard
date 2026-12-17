@@ -14,6 +14,7 @@ import { BoardChatMessage } from "../../../models/boardChatMessage";
 import type { BoardObject } from "../schemas/BoardObjectSchema";
 import { plainToInstance } from "class-transformer";
 import type { BoardObject as SharedBoardObject, EditorCommand } from "@whiteboard/common";
+import { BoardImages } from "./BoardImages";
 
 function comparable(value: unknown): string {
     if (Array.isArray(value)) return `[${value.map(comparable).join(",")}]`;
@@ -35,7 +36,8 @@ export class BoardService implements OnApplicationShutdown {
     
     private static readonly FLUSH_INTERVAL = 15_000;
     private static readonly CLEANUP_INTERVAL = 30_000;
-    private static readonly DB_EXPIRATION_TIME = 2 * 60 * 1000;
+    private static readonly BOARD_LIFETIME = 12 * 60 * 60 * 1000;
+    private static readonly DB_EXPIRATION_TIME = 30 * 1000;
 
     // Reference for clearing the interval on shutdown
     private flushInterval: NodeJS.Timeout;
@@ -44,14 +46,15 @@ export class BoardService implements OnApplicationShutdown {
 
     constructor(
         private readonly boardRepository: BoardRepository,
+        private readonly boardImages: BoardImages,
     ) {
-        // Persist dirty boards every 3 seconds
+        // Persist dirty boards every 15 seconds.
         this.flushInterval = setInterval(
             () => this.flushToDatabase(),
             BoardService.FLUSH_INTERVAL
         );
 
-        // Check for idle boards every minute
+        // Check for idle boards every 30 seconds.
         this.cleanupInterval = setInterval(
             () => this.cleanupIdleBoards(),
             BoardService.CLEANUP_INTERVAL
@@ -59,7 +62,7 @@ export class BoardService implements OnApplicationShutdown {
 
         this.cleanupDatabaseInterval = setInterval(
         () => this.deleteExpiredBoards(),
-        BoardService.DB_EXPIRATION_TIME // every 15 minutes
+        BoardService.DB_EXPIRATION_TIME
     );
     }
 
@@ -108,6 +111,9 @@ export class BoardService implements OnApplicationShutdown {
                     throw appError(AppErrorCode.INVALID_INPUT, { details: "AI create target changed" });
                 }
                 const object = validateObjectType(plainToInstance(BoardObjectDTO, raw));
+                if (object.type === 'image') {
+                    throw appError(AppErrorCode.INVALID_INPUT, { details: 'Images must be uploaded to the board' });
+                }
                 draft.create(object, command.beforeObjectId);
             } else if (command.type === "updateBoardObject") {
                 const existing = draft.get(command.boardObjectId);
@@ -153,6 +159,7 @@ export class BoardService implements OnApplicationShutdown {
         try {
             const savedBoard = await this.boardRepository.create(randomUUID(), ownerId);
             const newBoard = new BoardManager(savedBoard.id, savedBoard.ownerId);
+            newBoard.createdAt = savedBoard.createdAt;
             const newUser = new BoardUser(ownerId, username);
 
             this.boards.set(newBoard.id, newBoard);
@@ -186,6 +193,7 @@ export class BoardService implements OnApplicationShutdown {
         }
 
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
                 details: "Failed to retrieve board",
@@ -229,6 +237,7 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
         
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
@@ -269,6 +278,7 @@ export class BoardService implements OnApplicationShutdown {
         }
 
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
         
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
@@ -292,6 +302,9 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
         const verifiedObject = validateObjectType(objectData);
+        if (verifiedObject.type === 'image' && !verifiedObject.publicId?.startsWith(`whiteboard/${boardId}/`)) {
+            throw appError(AppErrorCode.INVALID_INPUT, { details: 'Image belongs to another board' });
+        }
 
         const position = beforeObjectId
             ? board.objects.getAll().findIndex(object => object.id === beforeObjectId)
@@ -328,6 +341,7 @@ export class BoardService implements OnApplicationShutdown {
         }
 
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
 
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
@@ -400,6 +414,7 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
         
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
@@ -442,6 +457,7 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
         
         if (!board) {
             throw appError(AppErrorCode.NOT_FOUND, {
@@ -494,7 +510,15 @@ export class BoardService implements OnApplicationShutdown {
             });
         }
 
+        this.ensureActive(board);
+
         return board;
+    }
+
+    private ensureActive(board: BoardManager): void {
+        if (Date.now() >= board.createdAt.getTime() + BoardService.BOARD_LIFETIME) {
+            throw appError(AppErrorCode.NOT_FOUND, { details: 'Board expired' });
+        }
     }
 
     addChatMessage(boardId: string, message: BoardChatMessage): void {
@@ -504,7 +528,8 @@ export class BoardService implements OnApplicationShutdown {
     }
 
     hasBoardInServer(id: string) {
-        return this.boards.has(id);
+        const board = this.boards.get(id);
+        return !!board && Date.now() < board.createdAt.getTime() + BoardService.BOARD_LIFETIME;
     }
 
     async getBoardFromDatabase(id: string): Promise<BoardManager> {
@@ -512,6 +537,7 @@ export class BoardService implements OnApplicationShutdown {
             if(retrievedBoard !== null) {
 
                 const manager = BoardManager.fromPersistence(retrievedBoard);
+                this.ensureActive(manager);
                 this.boards.set(manager.id, manager);
 
                 return manager;
@@ -536,10 +562,12 @@ export class BoardService implements OnApplicationShutdown {
             })
         }
         const board = this.boards.get(boardId);
+        if (board) this.ensureActive(board);
 
         if (!board) {
             return this.getBoardFromDatabase(boardId);
         }
+        this.ensureActive(board);
         return board;
     }
 
@@ -769,12 +797,21 @@ export class BoardService implements OnApplicationShutdown {
     }
 
     private async deleteExpiredBoards() {
-        const cutoff = new Date(
-            Date.now() - BoardService.DB_EXPIRATION_TIME
-        );
-        // Give last non expired date basically
-        const result = await this.boardRepository.deleteExpiredBoards(cutoff);
-        this.logger.log(`Deleted ${result.deletedCount} expired boards.`);
+        const cutoff = new Date(Date.now() - BoardService.BOARD_LIFETIME);
+        const expired = await this.boardRepository.findExpiredBoards(cutoff);
+        for (const board of expired) {
+            try {
+                if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY &&
+                    process.env.CLOUDINARY_API_SECRET) await this.boardImages.deleteBoardImages(board.id);
+                else if (board.objects.some(object => object.type === 'image')) {
+                    throw new Error('Cloudinary credentials are needed to remove board images');
+                }
+                await this.boardRepository.deleteExpiredBoard(board.id, cutoff);
+                this.boards.delete(board.id);
+            } catch (error) {
+                this.logger.error(`Could not clean up expired board ${board.id}: ${error}`);
+            }
+        }
     }
 
     private requeueObjects(changes: [string, ObjectChange][], type: string) {

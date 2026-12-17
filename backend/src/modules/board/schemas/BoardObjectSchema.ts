@@ -86,6 +86,12 @@ export class BoardObject {
   @Prop({ required: false, type: String })
   background?: string;
 
+  @Prop({ required: false, type: String })
+  url?: string;
+
+  @Prop({ required: false, type: String })
+  publicId?: string;
+
   @Prop({ required: false, type: Number })
   updatedAt?: number;
 

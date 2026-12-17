@@ -6,3 +6,4 @@ export * from "./Stroke";
 export * from "./Triangle";
 export * from "./Textbox";
 export * from "./CanvasText";
+export * from "./BoardImage";

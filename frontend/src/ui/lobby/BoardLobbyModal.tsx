@@ -222,6 +222,7 @@ export function BoardLobbyModal({
                     <p className="board-created-message">
                         Share this Board ID with your collaborators.
                     </p>
+                    <p className="board-created-message">This board and its uploaded images expire 12 hours after creation.</p>
 
                     <div className="lobby-field">
                         <div className="label-with-info">

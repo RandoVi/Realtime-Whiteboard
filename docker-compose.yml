@@ -5,6 +5,9 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: mongodb://mongo:27017/realtime-whiteboard
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       XAI_API_KEY: ${XAI_API_KEY:-}

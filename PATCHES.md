@@ -1,7 +1,25 @@
 Patches file has latest updates on the top.
 
+Update 12/17/26
+fix: improve uploaded image size and resizing
+Status: Uncommitted
+
+- Place new images at the center of the uploader's viewport and fit them to most of its visible area without enlarging beyond the source's native pixel size
+- Keep image proportions while resizing and add an inspector action to restore an existing image to its original resolution
+- Show the source dimensions and warn when a board image is enlarged beyond them
+- Verify with a frontend build, 121 passing frontend tests, backend type checking, and focused image placement and resize tests
+
+Update 12/17/26
+feat: add Cloudinary board images and 12-hour board expiry
+Status: Uncommitted
+
+- Upload PNG, JPEG, GIF, and WebP images up to 5 MB through the backend to board-specific Cloudinary paths; display them as shared, selectable canvas objects
+- Expire boards 12 hours after creation, delete their Cloudinary images before deleting MongoDB records, and retry failed cleanup every 30 seconds
+- Document the backend Cloudinary environment variables and pass them through Docker Compose
+- Verify with frontend build and tests, backend type checking, and focused backend tests; live Cloudinary requests require configured credentials
+
 Update 12/14/26
-feat(frontend): add board grid choices and pause twin backgrounds
+feat(frontend): add board grid choices and disabled twin backgrounds
 Status: Committed
 
 - Hide Twin Ocean, Twin Violet, and Twin Amber from the background picker; restore White when a hidden mode was saved locally

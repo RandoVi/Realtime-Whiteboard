@@ -8,6 +8,7 @@ import { RateLimiterService } from '../../lib/rate-limit/rate-limit.service';
 import { WsConnectionLimitService } from '../../lib/rate-limit/ws-connection-limit-service';
 import { WsRateLimitGuard } from '../../lib/rate-limit/ws-rate-limit.guard';
 import { AiBoardService } from './service/AiBoardService';
+import { BoardImages } from './service/BoardImages';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { AiBoardService } from './service/AiBoardService';
     BoardGateway,
     BoardService,
     AiBoardService,
+    BoardImages,
     BoardRepository,
     RateLimiterService,
     WsRateLimitGuard,

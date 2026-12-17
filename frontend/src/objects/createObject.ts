@@ -4,7 +4,7 @@ import type { ObjectStyle } from "./ObjectStyle";
 import { objectHandlers } from "./registry/objectHandlers";
 import { getObjectHandlerByType } from "./registry/getObjectHandler";
 
-function isObjectTool(tool: Tool): tool is BoardObject["type"] {
+function isObjectTool(tool: Tool): tool is Extract<BoardObject["type"], Tool> {
     return Object.prototype.hasOwnProperty.call(objectHandlers, tool);
 }
 

@@ -6,6 +6,7 @@ import type { Stroke } from '../shapes/Stroke'
 import type { Textbox } from '../shapes/Textbox'
 import type { Triangle } from '../shapes/Triangle'
 import type { CanvasText } from '../shapes/CanvasText'
+import type { BoardImage } from '../shapes/BoardImage'
 
 export type BoardObject =
   | Rectangle
@@ -16,6 +17,7 @@ export type BoardObject =
   | Arrow
   | Textbox
   | CanvasText
+  | BoardImage
 
 export type RotatableObject =
   | Rectangle
@@ -24,6 +26,7 @@ export type RotatableObject =
   | Textbox
   | Arrow
   | CanvasText
+  | BoardImage
 
 export type Point = {
   x: number

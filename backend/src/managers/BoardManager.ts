@@ -9,6 +9,7 @@ export class BoardManager {
     public users = new UserManager();
     public objects = new ObjectManager();
     public lastActivity: Date = new Date();
+    public createdAt: Date = new Date();
     public readonly messages: BoardChatMessage[] = [];
 
     addMessage(message: BoardChatMessage): void {
@@ -73,6 +74,7 @@ export class BoardManager {
             users: this.users.toJSON(),
             objects: this.objects.toJSON(),
             lastActivity: this.lastActivity,
+            createdAt: this.createdAt,
         };
     }
 
@@ -82,12 +84,14 @@ export class BoardManager {
         users: BoardUser[],
         objects: BoardObject[],
         lastActivity: Date,
+        createdAt?: Date,
     }) : BoardManager {
 
         const newBoard = new BoardManager(data.id, data.ownerId)
         newBoard.users = UserManager.fromPersistence(data.users);
         newBoard.objects = ObjectManager.fromPersistence(data.objects);
         newBoard.lastActivity = data.lastActivity;
+        newBoard.createdAt = data.createdAt ?? data.lastActivity;
 
         return newBoard;
     }

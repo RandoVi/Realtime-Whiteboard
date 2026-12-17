@@ -416,3 +416,20 @@ select.property-input:focus {
 
   color: #b42318;
 }
+
+.inspector-image-source {
+  color: #4b5563;
+  font-size: 13px;
+}
+
+.inspector-image-original {
+  align-self: flex-start;
+  padding: 6px 9px;
+  border: 1px solid rgba(30, 58, 95, 0.3);
+  border-radius: 7px;
+  background: #fff;
+  color: #1e3a5f;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}

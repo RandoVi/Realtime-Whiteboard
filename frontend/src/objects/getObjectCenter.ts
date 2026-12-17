@@ -9,6 +9,7 @@ export function getObjectCenter(object: BoardObject): Point {
             }
 
         case "rectangle":
+        case "image":
         case "triangle":
         case "textbox":
         case "text":

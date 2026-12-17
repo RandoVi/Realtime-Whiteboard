@@ -9,6 +9,8 @@ export type BoardDocument = HydratedDocument<Board>;
 @Schema({ timestamps: true })
 export class Board {
 
+  createdAt!: Date;
+
   @Prop({ required: true })
   id!: string;
 
@@ -31,6 +33,7 @@ export class Board {
 }
 
 export const BoardSchema = SchemaFactory.createForClass(Board);
+BoardSchema.index({ createdAt: 1 });
 //Build an index table where entries are sorted first by ownerId in ascending order, 
 //then second by status in ascending order.
 BoardSchema.index({ ownerId: 1, status: 1 });
